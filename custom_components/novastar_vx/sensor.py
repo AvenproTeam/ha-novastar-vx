@@ -12,7 +12,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from .const import CONF_CARD_ENTITIES, DEFAULT_CARD_ENTITIES
 from .coordinator import NovaConfigEntry, NovaCoordinator
 from .entity import NovaEntity, card_label, controller_device, port_device
-from .protocol import CardStatus
+from .protocol import CardStatus, input_label
 
 ONLINE = "cards_online"
 MAX_TEMP = "max_temperature"
@@ -37,6 +37,14 @@ async def async_setup_entry(
             for index in range(count):
                 entities.append(CardValue(coord, port, index, "temperature"))
                 entities.append(CardValue(coord, port, index, "voltage"))
+    data = coord.data
+    if data is not None:
+        # Resolutions exist on controllers that have an input table (the VX1000 does).
+        if data.output_resolution is not None:
+            entities.append(OutputResolution(coord, "output_resolution"))
+        if data.monitor_resolution is not None:
+            entities.append(OutputResolution(coord, "monitor_resolution"))
+        entities.extend(InputResolution(coord, item.signal) for item in data.input_signals)
     async_add_entities(entities)
 
 
@@ -135,3 +143,69 @@ class CardValue(NovaEntity, SensorEntity):
         if card is None or not card.online:
             return None
         return card.temperature if self.kind == "temperature" else card.voltage
+
+
+def _format(width: int, height: int) -> str:
+    return f"{width}x{height}"
+
+
+class OutputResolution(NovaEntity, SensorEntity):
+    """A resolution the controller outputs: the LED screen, or the monitor output."""
+
+    def __init__(self, coord: NovaCoordinator, kind: str) -> None:
+        super().__init__(coord)
+        self.kind = kind
+        self._attr_translation_key = kind
+        self._attr_unique_id = f"{coord.config_entry.entry_id}_{kind}"
+        self._attr_device_info = controller_device(coord)
+
+    def _resolution(self):
+        data = self.coordinator.data
+        return (
+            data.output_resolution if self.kind == "output_resolution" else data.monitor_resolution
+        )
+
+    @property
+    def native_value(self) -> str | None:
+        res = self._resolution()
+        return _format(res.width, res.height) if res else None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        res = self._resolution()
+        if res is None:
+            return {}
+        return {"width": res.width, "height": res.height, "refresh_rate": res.refresh}
+
+
+class InputResolution(NovaEntity, SensorEntity):
+    """The resolution of the signal on one input (unknown while there is no signal)."""
+
+    _attr_translation_key = "input_resolution"
+
+    def __init__(self, coord: NovaCoordinator, signal: int) -> None:
+        super().__init__(coord)
+        self.signal = signal
+        self._attr_unique_id = f"{coord.config_entry.entry_id}_input_{signal:02x}_resolution"
+        self._attr_translation_placeholders = {"input": input_label(signal)}
+        self._attr_device_info = controller_device(coord)
+
+    def _input(self):
+        return next(
+            (i for i in self.coordinator.data.input_signals if i.signal == self.signal), None
+        )
+
+    @property
+    def native_value(self) -> str | None:
+        item = self._input()
+        return _format(item.width, item.height) if item and item.locked else None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        item = self._input()
+        if item is None:
+            return {}
+        attrs: dict[str, Any] = {"signal": item.locked}
+        if item.locked:
+            attrs |= {"width": item.width, "height": item.height, "refresh_rate": item.refresh}
+        return attrs

@@ -45,27 +45,34 @@ ADDR_SENDER_CARD_POSITION = 0x0300_0000  # per output block of (x, y) u16 pairs
 CARD_POSITION_STRIDE = 0x1000
 ADDR_SCANNER_SIZE = 0x0200_0017  # width, height (u16) of the area a card drives
 
-# Control registers, from NovaStar's own "VX4S Command Protocol" sheet (the
-# input switching documents in the sarakusha/novastar repository). The VX1000
-# belongs to the same family but is not named in that sheet, so every one of
-# these is unverified on a VX1000 until tested on a real unit.
-ADDR_SENDER_INPUT_SOURCE = 0x0220_002D  # one byte, see INPUT_SOURCES
-ADDR_SENDER_DISPLAY_MODE = 0x0220_0050  # one byte, see DISPLAY_MODES
-ADDR_SENDER_PIP = 0x0220_0030  # 0 off, 1 on
-ADDR_SENDER_PANEL_LOCK = 0x0220_00F7  # 0 LCD and buttons enabled, 1 disabled
+# Control registers of the VX1000. The addresses were taken from NovaStar's own
+# V-Can software (its VX1000 device description and its protocol library) and
+# each one was then checked by writing and reading back on a real VX1000.
+ADDR_VIDEO_DISPLAY_MODE = 0x1300_0004  # one byte, see DISPLAY_MODES
+ADDR_VIDEO_FTB_TIME = 0x1300_0033  # u16, duration of the fade to black, in FTB_UNIT steps
 ADDR_CARD_BRIGHTNESS = 0x0200_0001  # global brightness of a receiving card, 0-255
 
-INPUT_SOURCES = {
-    "dvi": 0x10,
-    "hdmi": 0xA0,
-    "vga1": 0x01,
-    "vga2": 0x02,
-    "cvbs1": 0x71,
-    "cvbs2": 0x72,
-    "sdi": 0x40,
-    "dp": 0x90,
-}
-DISPLAY_MODES = {"normal": 0x00, "freeze": 0x01, "black": 0x02}
+# V-Can writes 3 for the live picture, 4 to freeze the PGM and 5 for a black PGM.
+DISPLAY_MODES = {"normal": 3, "freeze": 4, "black": 5}
+
+# The video inputs of the VX1000 and the layers (windows) that show them.
+# The table lists every input as a 32-byte record whose first byte is the signal
+# id. The window list is a 16-byte header (byte 0 = number of windows) followed by
+# one 48-byte record per window: on/off, window number, input index, priority,
+# signal id, then position and size. V-Can changes a layer's input by writing
+# bytes 2-4 of its record: [input index, priority, signal id].
+ADDR_VIDEO_INPUT_TABLE = 0x1301_0001
+INPUT_RECORD = 32
+ADDR_VIDEO_OUTPUT = 0x1304_0000  # output resolution: 9 bytes, see OutputResolution
+ADDR_VIDEO_MONITOR = 0x1304_1400  # monitor (HDMI) output: type byte, then w, h, rate x 100
+ADDR_VIDEO_WINDOWS = 0x1302_0000
+WINDOW_HEADER = 16
+WINDOW_RECORD = 48
+MAX_WINDOWS = 5
+
+FTB_UNIT = 0.02  # seconds per step of the FTB time register
+FTB_MIN = 0.5  # seconds, the range V-Can offers
+FTB_MAX = 2.0
 
 MAX_PORTS = 16
 MAX_CARDS_PER_PORT = 256
@@ -168,15 +175,103 @@ class ScreenGeometry:
     cards: dict[tuple[int, int], Rect] = field(default_factory=dict)
 
 
+def input_name(signal: int) -> str:
+    """Return a stable name for a signal id, following the names V-Can shows."""
+    kind, number = signal >> 4, signal & 0x07
+    if kind == 0x6:
+        return f"dvi_{number}" if signal & 0x08 else f"hdmi_{number}"
+    if kind == 0xE:
+        return f"opt_{number}" if signal & 0x08 else "dvi_mosaic"
+    if kind == 0x3:
+        return f"sdi_{number}" if number else "sdi"
+    return f"input_{signal:02x}"
+
+
+def input_label(signal: int) -> str:
+    """Return a readable label for a signal id, such as "HDMI 1" or "DVI mosaic"."""
+    name = input_name(signal)
+    if name == "dvi_mosaic":
+        return "DVI mosaic"
+    head, *rest = name.split("_")
+    return " ".join([head.upper(), *rest])
+
+
+@dataclass
+class InputSignal:
+    """One input of the controller and the signal it currently receives.
+
+    The table keeps the last resolution of an input that has lost its signal, so
+    ``width``, ``height`` and ``refresh`` only mean something while ``locked``.
+    """
+
+    signal: int
+    locked: bool
+    width: int
+    height: int
+    refresh: float | None  # Hz
+
+
+@dataclass
+class OutputResolution:
+    """A resolution the controller outputs (the LED screen, or its monitor output)."""
+
+    width: int
+    height: int
+    refresh: float  # Hz
+
+
+def decode_input_signal(record: bytes) -> InputSignal:
+    """Decode one 32-byte record of the input table."""
+    width, height, period = struct.unpack("<HHH", record[3:9])
+    # Bytes 7-8 hold the frame period in microseconds.
+    return InputSignal(
+        signal=record[0],
+        locked=record[2] == 1,
+        width=width,
+        height=height,
+        refresh=round(1_000_000 / period, 2) if period else None,
+    )
+
+
+def decode_output_resolution(data: bytes) -> OutputResolution | None:
+    """Decode the 9-byte output resolution (type, preset, rate preset, w, h, rate x 100)."""
+    if len(data) < 9:
+        return None
+    width, height, rate = struct.unpack("<HHH", data[3:9])
+    if not width or not height:
+        return None
+    return OutputResolution(width, height, rate / 100)
+
+
+def decode_monitor_resolution(data: bytes) -> OutputResolution | None:
+    """Decode the 7-byte monitor output resolution (type, w, h, rate x 100)."""
+    if len(data) < 7:
+        return None
+    width, height, rate = struct.unpack("<HHH", data[1:7])
+    if not width or not height:
+        return None
+    return OutputResolution(width, height, rate / 100)
+
+
+@dataclass
+class Layer:
+    """One window of the current picture."""
+
+    enabled: bool
+    priority: int
+    source: int  # signal id
+    index: int  # position of the source in the input table
+
+
 @dataclass
 class ControlState:
     """Raw values of the control registers. None means "no answer"."""
 
-    input_source: int | None = None
     display_mode: int | None = None
     brightness: int | None = None  # 0-255, read from the first receiving card
-    pip: int | None = None
-    panel_lock: int | None = None
+    ftb_time: int | None = None  # in FTB_UNIT steps
+    inputs: list[int] = field(default_factory=list)  # signal ids, in table order
+    layers: list[Layer] = field(default_factory=list)
 
 
 @dataclass
@@ -188,6 +283,9 @@ class ControllerStatus:
     redundant_state: dict[int, int] = field(default_factory=dict)
     backup_port_responding: dict[int, bool] = field(default_factory=dict)
     cards: dict[tuple[int, int], CardStatus] = field(default_factory=dict)
+    input_signals: list[InputSignal] = field(default_factory=list)  # empty if unsupported
+    output_resolution: OutputResolution | None = None  # the LED screen
+    monitor_resolution: OutputResolution | None = None  # the monitor (HDMI) output
     control: ControlState | None = None  # only read when control is allowed
 
 
@@ -330,21 +428,34 @@ class NovaClient:
         if frame[2] != 0:
             raise NovaError(f"The controller refused the write to 0x{addr:08X} (code {frame[2]})")
 
-    async def set_input_source(self, source: str) -> None:
-        """Select the video input (a key of INPUT_SOURCES)."""
-        await self.write(DEV_SENDER, 0, 0, ADDR_SENDER_INPUT_SOURCE, bytes([INPUT_SOURCES[source]]))
-
     async def set_display_mode(self, mode: str) -> None:
-        """Show the picture, freeze it or go black (a key of DISPLAY_MODES)."""
-        await self.write(DEV_SENDER, 0, 0, ADDR_SENDER_DISPLAY_MODE, bytes([DISPLAY_MODES[mode]]))
+        """Show the live picture, freeze it or go black (a key of DISPLAY_MODES)."""
+        await self.write(DEV_SENDER, 0, 0, ADDR_VIDEO_DISPLAY_MODE, bytes([DISPLAY_MODES[mode]]))
 
-    async def set_pip(self, on: bool) -> None:
-        """Turn picture-in-picture on or off."""
-        await self.write(DEV_SENDER, 0, 0, ADDR_SENDER_PIP, bytes([on]), dst=DST_BROADCAST)
+    async def set_ftb_time(self, seconds: float) -> None:
+        """Set how long the fade to black lasts (FTB_MIN to FTB_MAX seconds)."""
+        if not FTB_MIN <= seconds <= FTB_MAX:
+            raise ValueError(f"FTB time must be {FTB_MIN}-{FTB_MAX} seconds")
+        steps = round(seconds / FTB_UNIT)
+        await self.write(DEV_SENDER, 0, 0, ADDR_VIDEO_FTB_TIME, struct.pack("<H", steps))
 
-    async def set_panel_lock(self, locked: bool) -> None:
-        """Disable (True) or enable (False) the controller's LCD and buttons."""
-        await self.write(DEV_SENDER, 0, 0, ADDR_SENDER_PANEL_LOCK, bytes([locked]))
+    async def set_layer_source(
+        self, layer: int, source: int, index: int, priority: int | None = None
+    ) -> None:
+        """Show another input in one layer.
+
+        ``source`` is a signal id and ``index`` its position in the input table. The
+        layer's priority is written back unchanged (read from the controller unless given).
+        """
+        if not 0 <= layer < MAX_WINDOWS:
+            raise ValueError("no such layer")
+        addr = ADDR_VIDEO_WINDOWS + WINDOW_HEADER + WINDOW_RECORD * layer + 2
+        if priority is None:
+            current = await self.read(DEV_SENDER, 0, 0, addr + 1, 1)
+            if not current:
+                raise NovaError("Could not read the layer before changing it")
+            priority = current[0]
+        await self.write(DEV_SENDER, 0, 0, addr, bytes([index, priority, source]))
 
     async def set_brightness(self, value: int) -> None:
         """Set the brightness (0-255) of every receiving card at once."""
@@ -359,22 +470,61 @@ class NovaClient:
             dst=DST_BROADCAST,
         )
 
-    async def read_control(self, layout: dict[int, int]) -> ControlState:
+    async def read_control(
+        self, layout: dict[int, int], inputs: list[InputSignal] | None = None
+    ) -> ControlState:
         """Read back the control registers. Registers that don't answer stay None."""
 
         async def byte(devtype: int, port: int, card: int, addr: int) -> int | None:
             data = await self.read(devtype, port, card, addr, 1)
             return data[0] if data else None
 
-        state = ControlState(
-            input_source=await byte(DEV_SENDER, 0, 0, ADDR_SENDER_INPUT_SOURCE),
-            display_mode=await byte(DEV_SENDER, 0, 0, ADDR_SENDER_DISPLAY_MODE),
-            pip=await byte(DEV_SENDER, 0, 0, ADDR_SENDER_PIP),
-            panel_lock=await byte(DEV_SENDER, 0, 0, ADDR_SENDER_PANEL_LOCK),
-        )
+        state = ControlState(display_mode=await byte(DEV_SENDER, 0, 0, ADDR_VIDEO_DISPLAY_MODE))
+        ftb = await self.read(DEV_SENDER, 0, 0, ADDR_VIDEO_FTB_TIME, 2)
+        if ftb is not None and len(ftb) == 2:
+            state.ftb_time = struct.unpack("<H", ftb)[0]
         if layout:
             state.brightness = await byte(DEV_RECEIVER, min(layout), 0, ADDR_CARD_BRIGHTNESS)
+        if inputs is None:
+            inputs = await self.read_input_signals()
+        state.inputs = [item.signal for item in inputs]
+        state.layers = await self.read_layers()
         return state
+
+    async def read_input_signals(self) -> list[InputSignal]:
+        """Read the inputs of the controller, in table order. Empty if it has no such table."""
+        data = await self.read(DEV_SENDER, 0, 0, ADDR_VIDEO_INPUT_TABLE, 8 * INPUT_RECORD)
+        if not data:
+            return []
+        return [
+            decode_input_signal(data[i : i + INPUT_RECORD])
+            for i in range(0, len(data) - INPUT_RECORD + 1, INPUT_RECORD)
+            if data[i]
+        ]
+
+    async def read_monitor_resolution(self) -> OutputResolution | None:
+        """Read the monitor output resolution, or None if the controller has none."""
+        data = await self.read(DEV_SENDER, 0, 0, ADDR_VIDEO_MONITOR, 7)
+        return decode_monitor_resolution(data) if data else None
+
+    async def read_output_resolution(self) -> OutputResolution | None:
+        """Read the output resolution, or None if the controller has no such register."""
+        data = await self.read(DEV_SENDER, 0, 0, ADDR_VIDEO_OUTPUT, 9)
+        return decode_output_resolution(data) if data else None
+
+    async def read_layers(self) -> list[Layer]:
+        """Read the windows of the current picture."""
+        header = await self.read(DEV_SENDER, 0, 0, ADDR_VIDEO_WINDOWS, 1)
+        if not header:
+            return []
+        count = min(header[0], MAX_WINDOWS)
+        data = await self.read(
+            DEV_SENDER, 0, 0, ADDR_VIDEO_WINDOWS + WINDOW_HEADER, count * WINDOW_RECORD
+        )
+        if not data or len(data) < count * WINDOW_RECORD:
+            return []
+        records = (data[i * WINDOW_RECORD : (i + 1) * WINDOW_RECORD] for i in range(count))
+        return [Layer(bool(r[0]), r[3], r[4], r[2]) for r in records]
 
     async def read_model_id(self) -> int:
         """Read the controller's model id."""
@@ -469,6 +619,9 @@ class NovaClient:
         for port, count in layout.items():
             for index in range(count):
                 status.cards[(port, index)] = await self.read_card(port, index)
+        status.input_signals = await self.read_input_signals()
+        status.output_resolution = await self.read_output_resolution()
+        status.monitor_resolution = await self.read_monitor_resolution()
         if control:
-            status.control = await self.read_control(layout)
+            status.control = await self.read_control(layout, status.input_signals)
         return status

@@ -96,18 +96,23 @@ def is_on_backup(coord: NovaCoordinator, main: int) -> bool | None:
     return (state & 0x7F) != 0
 
 
+# Control entities of 1.1.x that were based on registers a VX1000 doesn't have.
+RETIRED_CONTROL_KEYS = ("input_source", "pip", "panel_lock")
+
+
 def control_allowed(hass: HomeAssistant, entry: NovaConfigEntry, platform: Platform) -> bool:
     """Whether a control platform should create its entities.
 
-    When control is off, entities left over from when it was on are removed.
+    When control is off, entities left over from when it was on are removed,
+    and so are retired entities that no longer exist in this version.
     """
-    if entry.runtime_data.allow_control:
-        return True
+    allowed = entry.runtime_data.allow_control
     registry = er.async_get(hass)
+    retired = {f"{entry.entry_id}_{key}" for key in RETIRED_CONTROL_KEYS}
     for entity in er.async_entries_for_config_entry(registry, entry.entry_id):
-        if entity.domain == platform:
+        if entity.domain == platform and (not allowed or entity.unique_id in retired):
             registry.async_remove(entity.entity_id)
-    return False
+    return allowed
 
 
 class NovaEntity(CoordinatorEntity[NovaCoordinator]):

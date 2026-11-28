@@ -12,12 +12,14 @@ from custom_components.novastar_vx.protocol import (
     ADDR_SCANNER_SIZE,
     ADDR_SENDER_BACKUP_TABLE,
     ADDR_SENDER_CARD_POSITION,
-    ADDR_SENDER_DISPLAY_MODE,
-    ADDR_SENDER_INPUT_SOURCE,
-    ADDR_SENDER_PANEL_LOCK,
-    ADDR_SENDER_PIP,
     ADDR_SENDER_PORT_AREA,
     ADDR_SENDER_REDUNDANT_STATE,
+    ADDR_VIDEO_DISPLAY_MODE,
+    ADDR_VIDEO_FTB_TIME,
+    ADDR_VIDEO_INPUT_TABLE,
+    ADDR_VIDEO_MONITOR,
+    ADDR_VIDEO_OUTPUT,
+    ADDR_VIDEO_WINDOWS,
     checksum,
 )
 
@@ -38,14 +40,28 @@ class FakeController:
         self.monitor: dict[tuple[int, int], bytes] = {}
         self.redundant_state = REDUNDANT_STATE
         self.backup_answers = False
-        # Control registers (DVI input, normal picture, PIP off, panel unlocked).
+        # Control registers (live picture, 1.0 s fade to black), as a real VX1000 shows them.
         self.control = {
-            ADDR_SENDER_INPUT_SOURCE: b"\x10",
-            ADDR_SENDER_DISPLAY_MODE: b"\x00",
-            ADDR_SENDER_PIP: b"\x00",
-            ADDR_SENDER_PANEL_LOCK: b"\x00",
+            ADDR_VIDEO_DISPLAY_MODE: b"\x03",
+            ADDR_VIDEO_FTB_TIME: struct.pack("<H", 50),
         }
         self.brightness = b"\xff"
+        # Input table (32-byte records, first byte = signal id) and window list
+        # (16-byte header, then 48-byte records) as a real VX1000 shows them.
+        # Only the first input has a signal: 1920x1080 at 60 Hz (16666 us per frame).
+        self.input_table = b"".join(
+            bytes([sig, 0, int(sig == 0x61)]) + struct.pack("<HHH", 1920, 1080, 16666) + bytes(23)
+            for sig in (0x61, 0x62, 0x69, 0x6A)
+        )
+        self.output_resolution = bytes(3) + struct.pack("<HHH", 2048, 1152, 6000)
+        self.monitor_resolution = bytes(1) + struct.pack("<HHH", 1920, 1080, 6000)
+        self.windows = bytearray(16 + 3 * 48)
+        self.windows[0] = 3
+        for n, (on, prio, idx, sig) in enumerate(
+            [(1, 0, 0, 0x61), (1, 1, 1, 0x62), (0, 2, 2, 0x69)]
+        ):
+            base = 16 + 48 * n
+            self.windows[base : base + 5] = bytes([on, 0, idx, prio, sig])
         self.reject_writes = False
         # Every write received: (devtype, port, card, address, data, destination).
         self.writes: list[tuple[int, int, int, int, bytes, int]] = []
@@ -64,6 +80,14 @@ class FakeController:
             return b"".join(
                 struct.pack("<HH", 0, 100 * i) for i in range(self.configured.get(out, 0))
             )
+        if devtype == 0 and addr == ADDR_VIDEO_INPUT_TABLE:
+            return self.input_table
+        if devtype == 0 and addr == ADDR_VIDEO_MONITOR:
+            return self.monitor_resolution
+        if devtype == 0 and addr == ADDR_VIDEO_OUTPUT:
+            return self.output_resolution
+        if devtype == 0 and ADDR_VIDEO_WINDOWS <= addr < ADDR_VIDEO_WINDOWS + len(self.windows):
+            return bytes(self.windows[addr - ADDR_VIDEO_WINDOWS :])
         if devtype == 0:
             return {
                 ADDR_MODEL_ID: b"\x0c\x62",
@@ -89,7 +113,10 @@ class FakeController:
         self.writes.append((devtype, port, card, addr, data, dst))
         if self.reject_writes:
             return False
-        if devtype == 0 and addr in self.control:
+        if devtype == 0 and ADDR_VIDEO_WINDOWS <= addr < ADDR_VIDEO_WINDOWS + len(self.windows):
+            start = addr - ADDR_VIDEO_WINDOWS
+            self.windows[start : start + len(data)] = data
+        elif devtype == 0 and addr in self.control:
             self.control[addr] = data
         elif devtype == 1 and addr == ADDR_CARD_BRIGHTNESS:
             self.brightness = data

@@ -23,8 +23,8 @@ Made and maintained by [Avenpro](https://github.com/AvenproTeam) and shared with
 ## Features
 
 - **Set up from the UI.** You only need the controller's IP address. Each Ethernet output and the cards behind it are found automatically.
-- **Local, and read-only unless you say otherwise.** It talks straight to the controller over your network, the same way NovaLCT does. No cloud, no account. Out of the box it only reads; the [control entities](#control) (input, freeze, black, brightness…) don't exist until you turn on **Allow control**.
-- **Control (optional).** Switch the video input, freeze the image, go to black, set the brightness, toggle picture in picture and lock the front panel. Experimental: see [Control](#control).
+- **Local, and read-only unless you say otherwise.** It talks straight to the controller over your network, the same way NovaLCT does. No cloud, no account. Out of the box it only reads; the [control entities](#control) (freeze, black, brightness…) don't exist until you turn on **Allow control**.
+- **Control (optional).** Freeze the image, go to black, set the brightness and the fade-to-black time, and choose the input of each layer. Tested on a real VX1000: see [Control](#control).
 - **Every cabinet monitored.** Temperature, voltage and online status for each receiving card, plus summaries per output and for the whole screen.
 - **Instant fault detection.** A cabinet that stops answering (no power, broken data cable, failed card) or overheats raises a problem right away. The attributes name the exact cabinet.
 - **Backup awareness.** If your outputs have backups (redundancy), a sensor tells you when an output has switched to its backup path.
@@ -97,6 +97,9 @@ You get one device for the controller and one device per Ethernet output.
 | Highest card temperature | Sensor (°C) | Attribute `card` names the hottest cabinet. |
 | Lowest card voltage | Sensor (V) | Attribute `card` names the cabinet. |
 | Cards with module flag | Sensor | See [Module flag](#module-flag). |
+| Output resolution | Sensor | The resolution the controller outputs, which is the size of the LED screen (for example `2048x1152`). Attributes `width`, `height` and `refresh_rate` (Hz). |
+| Monitor output resolution | Sensor | The resolution of the controller's monitor (HDMI) output, for example `1920x1080`. Same attributes as the output resolution. |
+| Input *name* resolution | Sensor (one per input) | The resolution of the signal on that input, for example `1920x1080`. It is unknown while the input has no signal; the attribute `signal` says which. Other attributes: `width`, `height`, `refresh_rate`. |
 | Connection | Binary sensor (diagnostic) | Whether the last poll reached the controller. |
 
 ### Output device (one per Ethernet output)
@@ -140,27 +143,28 @@ Cabinet positions come from the screen configuration stored in the controller (m
 
 ## Control
 
-> **Experimental.** The commands come from NovaStar's own *VX4S Command Protocol* sheet, which is the closest public documentation for the VX family. The VX1000 isn't named in it, so **none of this has been tested on a real VX1000 yet**. Try it with the screen in a safe state before relying on it at a show.
+> The registers come from NovaStar's own V-Can software (its VX1000 description and protocol library) and were each tested on a real VX1000 by writing a value and reading it back. Other models may differ.
 
 Control is **off by default**, so a freshly updated installation still never writes anything. To use it, open **Configure** on the integration entry and turn on **Allow control**. The entities below then appear on the controller device. Turn it off again and they are removed.
 
 | Entity | Type | What it does |
 | --- | --- | --- |
-| Input source | Select | DVI, HDMI, VGA 1/2, CVBS 1/2, SDI, DisplayPort. Which of these your unit really has depends on the model. |
-| Display mode | Select | `normal`, `freeze` (holds the last picture) or `black`. |
+| Display mode | Select | `normal` (live picture), `freeze` (holds the last picture) or `black`. |
 | Freeze image, Black out | Switch | Shortcuts for the display mode, handy for dashboards and automations. Turning one off returns to normal, but only if the screen is still in that mode. |
+| Layer N input | Select (one per layer) | The input shown in each layer of the current picture: HDMI 1/2, DVI (HDMI 1.4) 1–4, SDI, fibre, DVI mosaic… The list comes from the controller. A layer that is switched off in V-Can still shows its input; the `enabled` attribute says whether it is on. |
 | Brightness | Number (0–100 %) | Sets every receiving card at once. The value shown is read from the first card. |
-| Picture in picture | Switch | Turns PIP on or off. |
-| Lock front panel | Switch (config) | Disables or enables the controller's LCD and buttons. |
+| Fade to black time | Number (0.5–2 s) | How long the fade to black lasts, in steps of 0.02 s. |
 
-Each entity shows the value read back from the controller on every poll, so changes made from the front panel or NovaLCT show up too. After you send a command the entity updates at once, and the next poll corrects it if the controller didn't apply it. The **raw** attribute of the selects shows the register value, which helps when checking another model.
+Freeze and black act on the PGM output, the same as the Freeze and Black buttons in V-Can.
+
+Each entity shows the value read back from the controller on every poll, so changes made from the front panel or NovaLCT show up too. After you send a command the entity updates at once, and the next poll corrects it if the controller didn't apply it. The **raw** attribute of the display mode shows the register value (3 normal, 4 frozen, 5 black), which helps when checking another model.
 
 ```yaml
 action: select.select_option
 target:
-  entity_id: select.novastar_vx1000_input_source
+  entity_id: select.novastar_vx1000_display_mode
 data:
-  option: hdmi
+  option: freeze
 ```
 
 ```yaml
@@ -171,16 +175,17 @@ target:
 
 ### What isn't available
 
-The public documentation covers only the commands above. There is **no documented command for the fade (cross-fade) time, presets or layers**, so they aren't offered. If you know the register for one of these on your model, a capture from NovaLCT or V-Can in an [issue](https://github.com/AvenproTeam/ha-novastar-vx/issues) would let us add it.
+The transition (cut / fade) effect and time, presets, and layer position, size or on/off aren't offered. They are tied to your show configuration, so they only get added once they have been checked against what V-Can sends. If you need one, open an [issue](https://github.com/AvenproTeam/ha-novastar-vx/issues); the [V-Can proxy](CONTRIBUTING.md#capturing-what-v-can-sends) makes that capture easy.
 
 ## How it works, and what to expect
 
 NovaStar controllers have no official public API. NovaLCT talks to them over TCP port 5200 using a binary register protocol, and this integration sends the same requests: reads for monitoring, and writes only for the optional [control](#control) entities. Each poll reads:
 
 - the controller's model and its backup (redundancy) table,
+- the output and monitor resolutions and the input table (which inputs have a signal, and its resolution),
 - the monitoring block of every expected receiving card (temperature, voltage, status),
 - every 10 minutes, the screen layout (where each output and cabinet sits),
-- with control allowed, the input source, display mode, brightness, PIP and panel-lock registers.
+- with control allowed, the display mode, brightness and fade-to-black time registers, the input table and the layers.
 
 A full poll of 144 cards takes about 4 seconds, so the default 30 s interval is comfortable. Very large walls may want 60 s.
 

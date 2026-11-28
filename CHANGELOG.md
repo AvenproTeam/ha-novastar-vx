@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.2.0 – 2026-11-29
+
+Control now uses the registers a real VX1000 answers to. In 1.1.x the freeze, black and display-mode controls wrote to registers taken from the VX4S sheet, which the VX1000 ignores.
+
+- **Fixed:** freeze, black out and the display mode select now work on a VX1000. They use the same register as V-Can (3 normal, 4 frozen, 5 black).
+- **New:** fade-to-black time (0.5–2 s).
+- **New:** sensors for the output resolution (the LED screen size), the monitor output resolution and the resolution of every input. They only read, so they exist without turning on control.
+- **New:** the input of each layer (HDMI, DVI, SDI, fibre…), with the same command V-Can sends. The inputs and layers are read from the controller.
+- **New:** `tools/vcan_proxy.py`, which lets V-Can control a controller on another network (for example through a VPN) and logs every command it sends.
+- Brightness unchanged (already worked).
+- **Removed:** input source, picture in picture and front-panel lock. They never worked on a VX1000. The old entities are deleted on update.
+- Each register was tested on a real VX1000 by writing and reading back.
+
 ## 1.1.2 – 2026-11-28
 
 - Options screen: clearer labels, a description under every option, and "Create control entities" for the control switch.

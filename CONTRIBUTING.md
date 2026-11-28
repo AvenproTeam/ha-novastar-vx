@@ -72,3 +72,13 @@ Device type 0 is the sending card, 1 a receiving card. The code is 0 to read and
 | `0x02000098` | sender | Redundancy state, one byte per output (bit 7 = valid, low bits 0 = OK) |
 
 The addresses come from [sarakusha/novastar](https://github.com/sarakusha/novastar), which reverse-engineered NovaLCT's address map.
+
+## Capturing what V-Can sends
+
+To add a command, the most reliable source is V-Can itself. If the controller is on another network (a VPN, say), V-Can can't find it, so run the proxy on the computer that runs V-Can:
+
+```bash
+python3 tools/vcan_proxy.py <controller IP>
+```
+
+V-Can then shows the controller as if it were local, and every request and reply is written to `vcan_proxy.log`. Do one thing at a time in V-Can, wait a few seconds, and note what you did. Remember that V-Can really changes the controller, so use a safe moment. Attach the relevant lines of the log to an issue.

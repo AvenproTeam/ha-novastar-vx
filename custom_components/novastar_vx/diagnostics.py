@@ -32,9 +32,21 @@ async def async_get_config_entry_diagnostics(
     cards = list(data.cards.values())
     if data.control is not None:
         # Raw register values: they show what a given firmware answers to the control registers.
+        control = data.control
         result["control_registers"] = {
-            name: f"0x{value:02X}" if value is not None else None
-            for name, value in vars(data.control).items()
+            "display_mode": _hex(control.display_mode),
+            "brightness": _hex(control.brightness),
+            "ftb_time": control.ftb_time,
+            "inputs": [f"0x{signal:02X}" for signal in control.inputs],
+            "layers": [
+                {
+                    "enabled": layer.enabled,
+                    "priority": layer.priority,
+                    "source": f"0x{layer.source:02X}",
+                    "index": layer.index,
+                }
+                for layer in control.layers
+            ],
         }
     result |= {
         "model_id": f"0x{data.model_id:04X}",
@@ -51,3 +63,7 @@ async def async_get_config_entry_diagnostics(
         },
     }
     return result
+
+
+def _hex(value: int | None) -> str | None:
+    return f"0x{value:02X}" if value is not None else None

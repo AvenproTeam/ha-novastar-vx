@@ -87,7 +87,7 @@ async def test_options_and_rescan(hass: HomeAssistant, fake_controller: FakeCont
 async def test_allow_control_option(hass: HomeAssistant, fake_controller: FakeController) -> None:
     entry = (await _add(hass, fake_controller.port))["result"]
     await hass.async_block_till_done()
-    assert hass.states.get("select.novastar_vx1000_input_source") is None
+    assert hass.states.get("select.novastar_vx1000_display_mode") is None
 
     result = await hass.config_entries.options.async_init(entry.entry_id)
     result = await hass.config_entries.options.async_configure(
@@ -102,7 +102,7 @@ async def test_allow_control_option(hass: HomeAssistant, fake_controller: FakeCo
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     await hass.async_block_till_done()
-    assert hass.states.get("select.novastar_vx1000_input_source").state == "dvi"
+    assert hass.states.get("select.novastar_vx1000_display_mode").state == "normal"
     assert fake_controller.writes == []
 
 

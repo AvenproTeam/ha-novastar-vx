@@ -49,7 +49,7 @@
           "scan_interval": "How often the controller is read. 30 s suits most screens; very large walls may prefer 60 s.",
           "temperature_limit": "A card at or above this temperature is reported as a problem. It turns yellow 10 °C earlier.",
           "card_entities": "Turn off on very large screens to keep only the summary entities per output.",
-          "allow_control": "Adds input source, display mode, freeze, black out, brightness, picture in picture and front-panel lock. Off by default: while it is off, nothing is ever written to the controller. Experimental, not yet tested on a real VX1000.",
+          "allow_control": "Adds a display mode selector, freeze, black out, brightness, the fade-to-black time and the input of each layer. Off by default: while it is off, nothing is ever written to the controller. Tested on a real VX1000.",
           "rescan": "Use after you add, remove or re-cable cabinets. The cards found become the new expected layout."
         }
       }
@@ -100,28 +100,47 @@
       },
       "card_voltage": {
         "name": "Card {card} voltage"
+      },
+      "output_resolution": {
+        "name": "Output resolution"
+      },
+      "input_resolution": {
+        "name": "Input {input} resolution"
+      },
+      "monitor_resolution": {
+        "name": "Monitor output resolution"
       }
     },
     "select": {
-      "input_source": {
-        "name": "Input source",
-        "state": {
-          "dvi": "DVI",
-          "hdmi": "HDMI",
-          "vga1": "VGA 1",
-          "vga2": "VGA 2",
-          "cvbs1": "CVBS 1",
-          "cvbs2": "CVBS 2",
-          "sdi": "SDI",
-          "dp": "DisplayPort"
-        }
-      },
       "display_mode": {
         "name": "Display mode",
         "state": {
           "normal": "Normal",
           "freeze": "Frozen",
           "black": "Black"
+        }
+      },
+      "layer_input": {
+        "name": "Layer {layer} input",
+        "state": {
+          "hdmi_1": "HDMI 1",
+          "dvi_1": "DVI (HDMI 1.4) 1",
+          "opt_1": "Fibre 1",
+          "hdmi_2": "HDMI 2",
+          "dvi_2": "DVI (HDMI 1.4) 2",
+          "opt_2": "Fibre 2",
+          "hdmi_3": "HDMI 3",
+          "dvi_3": "DVI (HDMI 1.4) 3",
+          "opt_3": "Fibre 3",
+          "hdmi_4": "HDMI 4",
+          "dvi_4": "DVI (HDMI 1.4) 4",
+          "opt_4": "Fibre 4",
+          "sdi": "SDI",
+          "sdi_1": "SDI 1",
+          "sdi_2": "SDI 2",
+          "sdi_3": "SDI 3",
+          "sdi_4": "SDI 4",
+          "dvi_mosaic": "DVI mosaic"
         }
       }
     },
@@ -131,17 +150,14 @@
       },
       "black": {
         "name": "Black out"
-      },
-      "pip": {
-        "name": "Picture in picture"
-      },
-      "panel_lock": {
-        "name": "Lock front panel"
       }
     },
     "number": {
       "brightness": {
         "name": "Brightness"
+      },
+      "ftb_time": {
+        "name": "Fade to black time"
       }
     }
   },

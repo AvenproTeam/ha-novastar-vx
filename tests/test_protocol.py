@@ -4,10 +4,8 @@ import pytest
 
 from custom_components.novastar_vx.protocol import (
     ADDR_CARD_BRIGHTNESS,
-    ADDR_SENDER_DISPLAY_MODE,
-    ADDR_SENDER_INPUT_SOURCE,
-    ADDR_SENDER_PANEL_LOCK,
-    ADDR_SENDER_PIP,
+    ADDR_VIDEO_DISPLAY_MODE,
+    ADDR_VIDEO_FTB_TIME,
     DST_BROADCAST,
     NovaClient,
     NovaError,
@@ -90,17 +88,12 @@ async def test_read_geometry(fake_controller: FakeController) -> None:
     assert geo.cards[(1, 2)].width == 100
 
 
-# Frames printed in NovaStar's "VX4S Command Protocol" sheet (serial number 0).
-def test_build_write_matches_novastar_sheet() -> None:
-    assert build_write(0, 0, 0, 0, ADDR_SENDER_INPUT_SOURCE, b"\x10").hex(" ") == (
-        "55 aa 00 00 fe 00 00 00 00 00 01 00 2d 00 20 02 01 00 10 b4 56"
-    )
-    assert build_write(0, 0, 0, 0, ADDR_SENDER_DISPLAY_MODE, b"\x01").hex(" ") == (
-        "55 aa 00 00 fe 00 00 00 00 00 01 00 50 00 20 02 01 00 01 c8 56"
-    )
-    assert build_write(0, 0, 0, 0, ADDR_SENDER_PIP, b"\x01", DST_BROADCAST).hex(" ") == (
-        "55 aa 00 00 fe ff 00 00 00 00 01 00 30 00 20 02 01 00 01 a7 57"
-    )
+# Frames of the kind a real VX1000 accepted when the control registers were tested.
+def test_build_write_frames() -> None:
+    frame = build_write(0, 0, 0, 0, ADDR_VIDEO_DISPLAY_MODE, b"\x04")
+    assert frame.hex(" ") == "55 aa 00 00 fe 00 00 00 00 00 01 00 04 00 00 13 01 00 04 70 56"
+    frame = build_write(0, 0, 0, 0, ADDR_VIDEO_FTB_TIME, bytes([75, 0]))
+    assert frame.hex(" ") == "55 aa 00 00 fe 00 00 00 00 00 01 00 33 00 00 13 02 00 4b 00 e7 56"
     # Brightness goes to every receiving card: broadcast destination, port ff, card ffff.
     frame = build_write(0, 1, 0xFF, 0xFFFF, ADDR_CARD_BRIGHTNESS, b"\x80", DST_BROADCAST)
     assert frame[:-2].hex(" ") == "55 aa 00 00 fe ff 01 ff ff ff 01 00 01 00 00 02 01 00 80"
@@ -111,36 +104,34 @@ async def test_control_writes_and_readback(fake_controller: FakeController) -> N
     client = NovaClient("127.0.0.1", fake_controller.port)
     try:
         state = await client.read_control({0: 3, 1: 3})
-        assert (state.input_source, state.display_mode, state.pip, state.panel_lock) == (
-            0x10,
-            0,
-            0,
-            0,
-        )
-        assert state.brightness == 0xFF
+        assert (state.display_mode, state.ftb_time, state.brightness) == (3, 50, 0xFF)
         assert fake_controller.writes == []  # reading never writes
 
-        await client.set_input_source("hdmi")
+        assert state.inputs == [0x61, 0x62, 0x69, 0x6A]
+        assert [(layer.enabled, layer.source, layer.index) for layer in state.layers] == [
+            (True, 0x61, 0),
+            (True, 0x62, 1),
+            (False, 0x69, 2),
+        ]
+
         await client.set_display_mode("freeze")
-        await client.set_pip(True)
-        await client.set_panel_lock(True)
+        await client.set_ftb_time(1.5)
         await client.set_brightness(128)
+        await client.set_layer_source(1, 0x6A, 3)
 
         state = await client.read_control({0: 3, 1: 3})
-        assert (state.input_source, state.display_mode, state.pip, state.panel_lock) == (
-            0xA0,
-            1,
-            1,
-            1,
-        )
-        assert state.brightness == 128
+        assert (state.display_mode, state.ftb_time, state.brightness) == (4, 75, 128)
         assert fake_controller.writes == [
-            (0, 0, 0, ADDR_SENDER_INPUT_SOURCE, b"\xa0", 0),
-            (0, 0, 0, ADDR_SENDER_DISPLAY_MODE, b"\x01", 0),
-            (0, 0, 0, ADDR_SENDER_PIP, b"\x01", 0xFF),
-            (0, 0, 0, ADDR_SENDER_PANEL_LOCK, b"\x01", 0),
+            (0, 0, 0, ADDR_VIDEO_DISPLAY_MODE, b"\x04", 0),
+            (0, 0, 0, ADDR_VIDEO_FTB_TIME, bytes([75, 0]), 0),
             (1, 0xFF, 0xFFFF, ADDR_CARD_BRIGHTNESS, b"\x80", 0xFF),
+            # Layer 2: bytes 2-4 of its record, with its priority (1) kept.
+            (0, 0, 0, 0x1302_0000 + 16 + 48 + 2, b"\x03\x01\x6a", 0),
         ]
+        assert [layer.source for layer in state.layers] == [0x61, 0x6A, 0x69]
+        assert state.layers[1].index == 3
+        with pytest.raises(ValueError):
+            await client.set_ftb_time(5)
     finally:
         await client.close()
 

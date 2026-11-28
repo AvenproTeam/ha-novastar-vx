@@ -49,7 +49,7 @@
           "scan_interval": "Cada cuánto se consulta el controlador. 30 s va bien en casi todas las pantallas; las muy grandes pueden preferir 60 s.",
           "temperature_limit": "Una tarjeta con esta temperatura o más se marca como problema. Se pone en amarillo 10 °C antes.",
           "card_entities": "Desactívalo en pantallas muy grandes para dejar solo las entidades de resumen por salida.",
-          "allow_control": "Añade entrada, modo de imagen, congelar, pasar a negro, brillo, imagen en imagen y bloqueo del panel. Desactivado por defecto: mientras lo esté, nunca se escribe nada en el controlador. Experimental, aún sin probar en una VX1000 real.",
+          "allow_control": "Añade selector de modo de imagen, congelar, pasar a negro, brillo, duración del fundido a negro y la entrada de cada capa. Desactivado por defecto: mientras lo esté, nunca se escribe nada en el controlador. Probado en una VX1000 real.",
           "rescan": "Úsalo después de añadir, quitar o recablear cabinas. Las tarjetas encontradas pasan a ser la nueva distribución esperada."
         }
       }
@@ -100,28 +100,47 @@
       },
       "card_voltage": {
         "name": "Tensión tarjeta {card}"
+      },
+      "output_resolution": {
+        "name": "Resolución de salida"
+      },
+      "input_resolution": {
+        "name": "Resolución de entrada {input}"
+      },
+      "monitor_resolution": {
+        "name": "Resolución de la salida de monitor"
       }
     },
     "select": {
-      "input_source": {
-        "name": "Entrada de vídeo",
-        "state": {
-          "dvi": "DVI",
-          "hdmi": "HDMI",
-          "vga1": "VGA 1",
-          "vga2": "VGA 2",
-          "cvbs1": "CVBS 1",
-          "cvbs2": "CVBS 2",
-          "sdi": "SDI",
-          "dp": "DisplayPort"
-        }
-      },
       "display_mode": {
         "name": "Modo de imagen",
         "state": {
           "normal": "Normal",
           "freeze": "Congelada",
           "black": "Negro"
+        }
+      },
+      "layer_input": {
+        "name": "Entrada de la capa {layer}",
+        "state": {
+          "hdmi_1": "HDMI 1",
+          "dvi_1": "DVI (HDMI 1.4) 1",
+          "opt_1": "Fibra 1",
+          "hdmi_2": "HDMI 2",
+          "dvi_2": "DVI (HDMI 1.4) 2",
+          "opt_2": "Fibra 2",
+          "hdmi_3": "HDMI 3",
+          "dvi_3": "DVI (HDMI 1.4) 3",
+          "opt_3": "Fibra 3",
+          "hdmi_4": "HDMI 4",
+          "dvi_4": "DVI (HDMI 1.4) 4",
+          "opt_4": "Fibra 4",
+          "sdi": "SDI",
+          "sdi_1": "SDI 1",
+          "sdi_2": "SDI 2",
+          "sdi_3": "SDI 3",
+          "sdi_4": "SDI 4",
+          "dvi_mosaic": "DVI mosaico"
         }
       }
     },
@@ -131,17 +150,14 @@
       },
       "black": {
         "name": "Pasar a negro"
-      },
-      "pip": {
-        "name": "Imagen en imagen"
-      },
-      "panel_lock": {
-        "name": "Bloquear panel frontal"
       }
     },
     "number": {
       "brightness": {
         "name": "Brillo"
+      },
+      "ftb_time": {
+        "name": "Duración del fundido a negro"
       }
     }
   },

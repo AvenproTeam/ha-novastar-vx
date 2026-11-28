@@ -8,21 +8,22 @@ from homeassistant.helpers import entity_registry as er
 
 from custom_components.novastar_vx.const import CONF_ALLOW_CONTROL
 from custom_components.novastar_vx.protocol import (
-    ADDR_SENDER_DISPLAY_MODE,
-    ADDR_SENDER_INPUT_SOURCE,
+    ADDR_VIDEO_DISPLAY_MODE,
+    ADDR_VIDEO_FTB_TIME,
 )
 
 from .fake_device import FakeController
 from .test_init import _setup
 
 CONTROL_ENTITIES = [
-    "select.novastar_vx1000_input_source",
     "select.novastar_vx1000_display_mode",
     "switch.novastar_vx1000_freeze_image",
     "switch.novastar_vx1000_black_out",
-    "switch.novastar_vx1000_picture_in_picture",
-    "switch.novastar_vx1000_lock_front_panel",
     "number.novastar_vx1000_brightness",
+    "number.novastar_vx1000_fade_to_black_time",
+    "select.novastar_vx1000_layer_1_input",
+    "select.novastar_vx1000_layer_2_input",
+    "select.novastar_vx1000_layer_3_input",
 ]
 
 
@@ -39,13 +40,17 @@ async def test_control_entities_show_state(
     hass: HomeAssistant, fake_controller: FakeController
 ) -> None:
     await _setup(hass, fake_controller, **{CONF_ALLOW_CONTROL: True})
-    assert hass.states.get("select.novastar_vx1000_input_source").state == "dvi"
     assert hass.states.get("select.novastar_vx1000_display_mode").state == "normal"
     assert hass.states.get("switch.novastar_vx1000_freeze_image").state == "off"
     assert hass.states.get("switch.novastar_vx1000_black_out").state == "off"
-    assert hass.states.get("switch.novastar_vx1000_picture_in_picture").state == "off"
-    assert hass.states.get("switch.novastar_vx1000_lock_front_panel").state == "off"
+    assert hass.states.get("number.novastar_vx1000_fade_to_black_time").state == "1.0"
     assert hass.states.get("number.novastar_vx1000_brightness").state == "100"
+    assert hass.states.get("select.novastar_vx1000_layer_1_input").state == "hdmi_1"
+    assert hass.states.get("select.novastar_vx1000_layer_2_input").state == "hdmi_2"
+    layer_3 = hass.states.get("select.novastar_vx1000_layer_3_input")
+    assert layer_3.state == "dvi_1"
+    assert layer_3.attributes["enabled"] is False
+    assert layer_3.attributes["options"] == ["hdmi_1", "hdmi_2", "dvi_1", "dvi_2"]
     assert fake_controller.writes == []  # showing state never writes
 
 
@@ -53,18 +58,9 @@ async def test_control_commands(hass: HomeAssistant, fake_controller: FakeContro
     await _setup(hass, fake_controller, **{CONF_ALLOW_CONTROL: True})
 
     await hass.services.async_call(
-        "select",
-        "select_option",
-        {"entity_id": "select.novastar_vx1000_input_source", "option": "hdmi"},
-        blocking=True,
-    )
-    assert fake_controller.control[ADDR_SENDER_INPUT_SOURCE] == b"\xa0"
-    assert hass.states.get("select.novastar_vx1000_input_source").state == "hdmi"
-
-    await hass.services.async_call(
         "switch", "turn_on", {"entity_id": "switch.novastar_vx1000_freeze_image"}, blocking=True
     )
-    assert fake_controller.control[ADDR_SENDER_DISPLAY_MODE] == b"\x01"
+    assert fake_controller.control[ADDR_VIDEO_DISPLAY_MODE] == b"\x04"
     assert hass.states.get("switch.novastar_vx1000_freeze_image").state == "on"
     assert hass.states.get("select.novastar_vx1000_display_mode").state == "freeze"
 
@@ -77,11 +73,11 @@ async def test_control_commands(hass: HomeAssistant, fake_controller: FakeContro
         "switch", "turn_off", {"entity_id": "switch.novastar_vx1000_freeze_image"}, blocking=True
     )
     assert len(fake_controller.writes) == writes
-    assert fake_controller.control[ADDR_SENDER_DISPLAY_MODE] == b"\x02"
+    assert fake_controller.control[ADDR_VIDEO_DISPLAY_MODE] == b"\x05"
     await hass.services.async_call(
         "switch", "turn_off", {"entity_id": "switch.novastar_vx1000_black_out"}, blocking=True
     )
-    assert fake_controller.control[ADDR_SENDER_DISPLAY_MODE] == b"\x00"
+    assert fake_controller.control[ADDR_VIDEO_DISPLAY_MODE] == b"\x03"
 
     await hass.services.async_call(
         "number",
@@ -92,12 +88,32 @@ async def test_control_commands(hass: HomeAssistant, fake_controller: FakeContro
     assert fake_controller.brightness == bytes([round(50 * 255 / 100)])
     assert hass.states.get("number.novastar_vx1000_brightness").state == "50"
 
+    await hass.services.async_call(
+        "number",
+        "set_value",
+        {"entity_id": "number.novastar_vx1000_fade_to_black_time", "value": 1.5},
+        blocking=True,
+    )
+    assert fake_controller.control[ADDR_VIDEO_FTB_TIME] == bytes([75, 0])
+    assert hass.states.get("number.novastar_vx1000_fade_to_black_time").state == "1.5"
+
+    await hass.services.async_call(
+        "select",
+        "select_option",
+        {"entity_id": "select.novastar_vx1000_layer_2_input", "option": "dvi_2"},
+        blocking=True,
+    )
+    assert fake_controller.windows[16 + 48 + 2 : 16 + 48 + 5] == bytes([3, 1, 0x6A])
+    assert hass.states.get("select.novastar_vx1000_layer_2_input").state == "dvi_2"
+    assert hass.states.get("select.novastar_vx1000_layer_1_input").state == "hdmi_1"
+
     # The next poll reads the real values back.
     entry = hass.config_entries.async_entries("novastar_vx")[0]
     await entry.runtime_data.async_refresh()
     await hass.async_block_till_done()
-    assert hass.states.get("select.novastar_vx1000_input_source").state == "hdmi"
+    assert hass.states.get("select.novastar_vx1000_display_mode").state == "normal"
     assert hass.states.get("number.novastar_vx1000_brightness").state == "50"
+    assert hass.states.get("number.novastar_vx1000_fade_to_black_time").state == "1.5"
 
 
 async def test_failed_command_raises_and_keeps_state(
@@ -119,7 +135,7 @@ async def test_turning_control_off_removes_entities(
     hass: HomeAssistant, fake_controller: FakeController
 ) -> None:
     entry = await _setup(hass, fake_controller, **{CONF_ALLOW_CONTROL: True})
-    assert hass.states.get("select.novastar_vx1000_input_source") is not None
+    assert hass.states.get("select.novastar_vx1000_display_mode") is not None
 
     hass.config_entries.async_update_entry(entry, options={CONF_ALLOW_CONTROL: False})
     await hass.async_block_till_done()
@@ -128,3 +144,20 @@ async def test_turning_control_off_removes_entities(
         assert hass.states.get(entity_id) is None
         assert er.async_get(hass).async_get(entity_id) is None
     assert fake_controller.writes == []
+
+
+async def test_retired_entities_are_removed(
+    hass: HomeAssistant, fake_controller: FakeController
+) -> None:
+    """Entities of 1.1.0-1.1.2 that a VX1000 can't honour are dropped on upgrade."""
+    entry = await _setup(hass, fake_controller, **{CONF_ALLOW_CONTROL: True})
+    registry = er.async_get(hass)
+    old = registry.async_get_or_create(
+        "select", "novastar_vx", f"{entry.entry_id}_input_source", config_entry=entry
+    )
+    assert registry.async_get(old.entity_id) is not None
+
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert registry.async_get(old.entity_id) is None
+    assert hass.states.get("select.novastar_vx1000_display_mode") is not None
