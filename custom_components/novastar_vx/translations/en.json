@@ -40,6 +40,7 @@
         "description": "Choose how the screen is monitored and which entities are created.",
         "data": {
           "scan_interval": "Update interval (seconds)",
+          "control_interval": "Quick refresh (seconds)",
           "temperature_limit": "Card temperature alarm (°C)",
           "card_entities": "Create entities for every card",
           "allow_control": "Create control entities",
@@ -47,6 +48,7 @@
         },
         "data_description": {
           "scan_interval": "How often the controller is read. 30 s suits most screens; very large walls may prefer 60 s.",
+          "control_interval": "How often the controls and resolutions are read (display mode, brightness, inputs, layers, resolutions). Changes made in V-Can or on the front panel show up this fast. The full update above still reads every card.",
           "temperature_limit": "A card at or above this temperature is reported as a problem. It turns yellow 10 °C earlier.",
           "card_entities": "Turn off on very large screens to keep only the summary entities per output.",
           "allow_control": "Adds a display mode selector, freeze, black out, brightness, the fade-to-black time and the input of each layer. Off by default: while it is off, nothing is ever written to the controller. Tested on a real VX1000.",

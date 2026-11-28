@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import time
 from collections.abc import Awaitable, Callable
 from dataclasses import replace
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
@@ -51,6 +52,8 @@ class NovaCoordinator(DataUpdateCoordinator[ControllerStatus]):
         self.layout: dict[int, int] = {int(k): v for k, v in entry.data[CONF_LAYOUT].items()}
         self.geometry: ScreenGeometry | None = None
         self._geometry_read = 0.0
+        self._fast_lock = asyncio.Lock()
+        self._last_control = 0.0  # when the last control command finished
 
     @property
     def allow_control(self) -> bool:
@@ -73,8 +76,48 @@ class NovaCoordinator(DataUpdateCoordinator[ControllerStatus]):
                 translation_key="control_failed",
                 translation_placeholders={"error": str(err)},
             ) from err
+        self._last_control = time.monotonic()
         self.data.control = replace(self.data.control or ControlState(), **changes)
         self.async_update_listeners()
+
+    async def async_fast_refresh(self, _now: datetime | None = None) -> None:
+        """Read only the quickly changing values: control state and resolutions.
+
+        The full poll reads every card and takes seconds, so it runs every
+        minute or so. This light read (about ten small requests) lets changes made
+        elsewhere, in V-Can or on the front panel, show up within seconds.
+        """
+        data = self.data
+        if data is None or self._fast_lock.locked():
+            return
+        if not (
+            data.control or data.input_signals or data.output_resolution or data.monitor_resolution
+        ):
+            return  # a controller without these registers has nothing to refresh
+        async with self._fast_lock:
+            started = time.monotonic()
+            try:
+                inputs = await self.client.read_input_signals()
+                output = await self.client.read_output_resolution()
+                monitor = await self.client.read_monitor_resolution()
+                control = (
+                    await self.client.read_control(self.layout, inputs)
+                    if self.allow_control
+                    else None
+                )
+            except NovaError:
+                return  # the regular poll reports an unreachable controller
+            if self._last_control > started or self.data is None:
+                return  # a command finished while reading: these values may be stale
+            # Not async_set_updated_data: that would restart the regular poll timer.
+            self.data = replace(
+                self.data,
+                input_signals=inputs,
+                output_resolution=output,
+                monitor_resolution=monitor,
+                control=control if control is not None else self.data.control,
+            )
+            self.async_update_listeners()
 
     async def _async_update_data(self) -> ControllerStatus:
         try:

@@ -161,3 +161,61 @@ async def test_retired_entities_are_removed(
     await hass.async_block_till_done()
     assert registry.async_get(old.entity_id) is None
     assert hass.states.get("select.novastar_vx1000_display_mode") is not None
+
+
+async def test_quick_refresh_shows_outside_changes(
+    hass: HomeAssistant, fake_controller: FakeController
+) -> None:
+    """Changes made elsewhere show up without waiting for the full poll."""
+    entry = await _setup(hass, fake_controller, **{CONF_ALLOW_CONTROL: True})
+    coord = entry.runtime_data
+    assert hass.states.get("select.novastar_vx1000_display_mode").state == "normal"
+    assert hass.states.get("select.novastar_vx1000_layer_1_input").state == "hdmi_1"
+
+    # Someone freezes the picture, sets brightness and switches layer 1 in V-Can.
+    fake_controller.control[ADDR_VIDEO_DISPLAY_MODE] = b"\x04"
+    fake_controller.brightness = b"\x80"
+    fake_controller.windows[16 + 2 : 16 + 5] = bytes([2, 0, 0x69])
+    # The monitor output changes too, and HDMI 2 gets a signal.
+    fake_controller.monitor_resolution = (
+        b"\x00"
+        + (1024).to_bytes(2, "little")
+        + (768).to_bytes(2, "little")
+        + (5000).to_bytes(2, "little")
+    )
+    record = bytearray(fake_controller.input_table[32:64])
+    record[2] = 1
+    fake_controller.input_table = (
+        fake_controller.input_table[:32] + bytes(record) + fake_controller.input_table[64:]
+    )
+
+    next_poll = coord._unsub_refresh  # the full poll stays scheduled
+    await coord.async_fast_refresh()
+    await hass.async_block_till_done()
+
+    assert hass.states.get("select.novastar_vx1000_display_mode").state == "freeze"
+    assert hass.states.get("switch.novastar_vx1000_freeze_image").state == "on"
+    assert hass.states.get("number.novastar_vx1000_brightness").state == "50"
+    assert hass.states.get("select.novastar_vx1000_layer_1_input").state == "dvi_1"
+    assert hass.states.get("sensor.novastar_vx1000_monitor_output_resolution").state == "1024x768"
+    assert hass.states.get("sensor.novastar_vx1000_input_hdmi_2_resolution").state == "1920x1080"
+    assert coord._unsub_refresh is next_poll  # the quick refresh did not reset the poll timer
+    assert fake_controller.writes == []  # refreshing never writes
+
+
+async def test_quick_refresh_without_control(
+    hass: HomeAssistant, fake_controller: FakeController
+) -> None:
+    """Without control, only the read-only resolutions are refreshed."""
+    entry = await _setup(hass, fake_controller)
+    fake_controller.output_resolution = (
+        bytes(3)
+        + (3840).to_bytes(2, "little")
+        + (1080).to_bytes(2, "little")
+        + (6000).to_bytes(2, "little")
+    )
+    await entry.runtime_data.async_fast_refresh()
+    await hass.async_block_till_done()
+    assert hass.states.get("sensor.novastar_vx1000_output_resolution").state == "3840x1080"
+    assert hass.states.get("select.novastar_vx1000_display_mode") is None
+    assert fake_controller.writes == []

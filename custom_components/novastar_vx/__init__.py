@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import timedelta
 from pathlib import Path
 
 from homeassistant.components.frontend import add_extra_js_url
@@ -10,11 +11,18 @@ from homeassistant.const import CONF_HOST, CONF_PORT, Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.typing import ConfigType
 from homeassistant.loader import async_get_integration
 
 from . import websocket
-from .const import DOMAIN
+from .const import (
+    CONF_CONTROL_INTERVAL,
+    DEFAULT_CONTROL_INTERVAL,
+    DOMAIN,
+    MAX_CONTROL_INTERVAL,
+    MIN_CONTROL_INTERVAL,
+)
 from .coordinator import NovaConfigEntry, NovaCoordinator
 from .entity import controller_device
 from .protocol import NovaClient
@@ -58,6 +66,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: NovaConfigEntry) -> bool
     coordinator.controller_device_id = device.id
     entry.runtime_data = coordinator
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    interval = entry.options.get(CONF_CONTROL_INTERVAL, DEFAULT_CONTROL_INTERVAL)
+    interval = min(max(interval, MIN_CONTROL_INTERVAL), MAX_CONTROL_INTERVAL)
+    entry.async_on_unload(
+        async_track_time_interval(hass, coordinator.async_fast_refresh, timedelta(seconds=interval))
+    )
     entry.async_on_unload(entry.add_update_listener(_async_reload))
     return True
 

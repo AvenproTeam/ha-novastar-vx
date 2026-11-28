@@ -8,6 +8,7 @@ from homeassistant.data_entry_flow import FlowResultType
 from custom_components.novastar_vx.const import (
     CONF_ALLOW_CONTROL,
     CONF_CARD_ENTITIES,
+    CONF_CONTROL_INTERVAL,
     CONF_LAYOUT,
     CONF_RESCAN,
     CONF_SCAN_INTERVAL,
@@ -65,6 +66,7 @@ async def test_options_and_rescan(hass: HomeAssistant, fake_controller: FakeCont
         result["flow_id"],
         {
             CONF_SCAN_INTERVAL: 60,
+            CONF_CONTROL_INTERVAL: 10,
             CONF_TEMP_LIMIT: 55,
             CONF_CARD_ENTITIES: True,
             CONF_ALLOW_CONTROL: False,
@@ -75,6 +77,7 @@ async def test_options_and_rescan(hass: HomeAssistant, fake_controller: FakeCont
     await hass.async_block_till_done()
     assert entry.options == {
         CONF_SCAN_INTERVAL: 60,
+        CONF_CONTROL_INTERVAL: 10,
         CONF_TEMP_LIMIT: 55,
         CONF_CARD_ENTITIES: True,
         CONF_ALLOW_CONTROL: False,
@@ -94,6 +97,7 @@ async def test_allow_control_option(hass: HomeAssistant, fake_controller: FakeCo
         result["flow_id"],
         {
             CONF_SCAN_INTERVAL: 30,
+            CONF_CONTROL_INTERVAL: 5,
             CONF_TEMP_LIMIT: 70,
             CONF_CARD_ENTITIES: True,
             CONF_ALLOW_CONTROL: True,

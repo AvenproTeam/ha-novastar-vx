@@ -12,16 +12,20 @@ from homeassistant.core import callback
 from .const import (
     CONF_ALLOW_CONTROL,
     CONF_CARD_ENTITIES,
+    CONF_CONTROL_INTERVAL,
     CONF_LAYOUT,
     CONF_RESCAN,
     CONF_SCAN_INTERVAL,
     CONF_TEMP_LIMIT,
     DEFAULT_ALLOW_CONTROL,
     DEFAULT_CARD_ENTITIES,
+    DEFAULT_CONTROL_INTERVAL,
     DEFAULT_PORT,
     DEFAULT_SCAN_INTERVAL,
     DEFAULT_TEMP_LIMIT,
     DOMAIN,
+    MAX_CONTROL_INTERVAL,
+    MIN_CONTROL_INTERVAL,
 )
 from .coordinator import NovaConfigEntry
 from .protocol import NovaClient, NovaError, model_name
@@ -141,6 +145,10 @@ class NovaOptionsFlow(OptionsFlow):
                     CONF_SCAN_INTERVAL,
                     default=opts.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL),
                 ): vol.All(int, vol.Range(min=10, max=3600)),
+                vol.Required(
+                    CONF_CONTROL_INTERVAL,
+                    default=opts.get(CONF_CONTROL_INTERVAL, DEFAULT_CONTROL_INTERVAL),
+                ): vol.All(int, vol.Range(min=MIN_CONTROL_INTERVAL, max=MAX_CONTROL_INTERVAL)),
                 vol.Required(
                     CONF_TEMP_LIMIT, default=opts.get(CONF_TEMP_LIMIT, DEFAULT_TEMP_LIMIT)
                 ): vol.All(int, vol.Range(min=20, max=100)),

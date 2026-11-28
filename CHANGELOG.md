@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.0 – 2026-11-29
+
+- **New:** quick refresh. Display mode, brightness, fade-to-black time, layer inputs and all resolutions are now read every 5 seconds, separately from the full update that reads every card. Changes made in V-Can or on the front panel show up within seconds instead of at the next full update. Set the interval in the options ("Quick refresh", 2–60 s).
+
 ## 1.2.0 – 2026-11-29
 
 Control now uses the registers a real VX1000 answers to. In 1.1.x the freeze, black and display-mode controls wrote to registers taken from the VX4S sheet, which the VX1000 ignores.

@@ -40,6 +40,7 @@
         "description": "Tria com es monitoritza la pantalla i quines entitats es creen.",
         "data": {
           "scan_interval": "Interval d'actualització (segons)",
+          "control_interval": "Refresc ràpid (segons)",
           "temperature_limit": "Alarma de temperatura de targeta (°C)",
           "card_entities": "Crea entitats per a cada targeta",
           "allow_control": "Crea entitats de control",
@@ -47,6 +48,7 @@
         },
         "data_description": {
           "scan_interval": "Cada quant es consulta el controlador. 30 s va bé en gairebé totes les pantalles; les molt grans poden preferir 60 s.",
+          "control_interval": "Cada quant es llegeixen els controls i les resolucions (mode d'imatge, brillantor, entrades, capes, resolucions). Els canvis fets a V-Can o al panell frontal apareixen amb aquest retard. L'actualització completa de dalt continua llegint totes les targetes.",
           "temperature_limit": "Una targeta amb aquesta temperatura o més es marca com a problema. Es posa en groc 10 °C abans.",
           "card_entities": "Desactiva-ho en pantalles molt grans per deixar només les entitats de resum per sortida.",
           "allow_control": "Afegeix selector de mode d'imatge, congelar, passar a negre, brillantor, durada del fosa a negre i l'entrada de cada capa. Desactivat per defecte: mentre ho estigui, mai s'escriu res al controlador. Provat en una VX1000 real.",

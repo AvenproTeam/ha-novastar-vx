@@ -40,6 +40,7 @@
         "description": "Elige cómo se monitoriza la pantalla y qué entidades se crean.",
         "data": {
           "scan_interval": "Intervalo de actualización (segundos)",
+          "control_interval": "Refresco rápido (segundos)",
           "temperature_limit": "Alarma de temperatura de tarjeta (°C)",
           "card_entities": "Crear entidades para cada tarjeta",
           "allow_control": "Crear entidades de control",
@@ -47,6 +48,7 @@
         },
         "data_description": {
           "scan_interval": "Cada cuánto se consulta el controlador. 30 s va bien en casi todas las pantallas; las muy grandes pueden preferir 60 s.",
+          "control_interval": "Cada cuánto se leen los controles y las resoluciones (modo de imagen, brillo, entradas, capas, resoluciones). Los cambios hechos en V-Can o en el panel frontal aparecen con este retraso. La actualización completa de arriba sigue leyendo todas las tarjetas.",
           "temperature_limit": "Una tarjeta con esta temperatura o más se marca como problema. Se pone en amarillo 10 °C antes.",
           "card_entities": "Desactívalo en pantallas muy grandes para dejar solo las entidades de resumen por salida.",
           "allow_control": "Añade selector de modo de imagen, congelar, pasar a negro, brillo, duración del fundido a negro y la entrada de cada capa. Desactivado por defecto: mientras lo esté, nunca se escribe nada en el controlador. Probado en una VX1000 real.",

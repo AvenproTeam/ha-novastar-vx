@@ -83,7 +83,7 @@ You get one device for the controller and one device per Ethernet output.
 
 | Where | What |
 | --- | --- |
-| **Configure** on the integration entry | Update interval (10–3600 s, default 30 s). Card temperature alarm (default 70 °C). Whether to create entities for every card. **Allow control**: creates the [control entities](#control) (off by default). **Scan the outputs again**: use after adding, removing or re-cabling cabinets. |
+| **Configure** on the integration entry | Update interval (10–3600 s, default 30 s). Quick refresh (2–60 s, default 5 s): how often the controls and resolutions are read. Card temperature alarm (default 70 °C). Whether to create entities for every card. **Allow control**: creates the [control entities](#control) (off by default). **Scan the outputs again**: use after adding, removing or re-cabling cabinets. |
 | **Reconfigure** on the integration entry | Change the controller's address. The outputs are scanned again. |
 
 ## Entities
@@ -157,7 +157,7 @@ Control is **off by default**, so a freshly updated installation still never wri
 
 Freeze and black act on the PGM output, the same as the Freeze and Black buttons in V-Can.
 
-Each entity shows the value read back from the controller on every poll, so changes made from the front panel or NovaLCT show up too. After you send a command the entity updates at once, and the next poll corrects it if the controller didn't apply it. The **raw** attribute of the display mode shows the register value (3 normal, 4 frozen, 5 black), which helps when checking another model.
+Each entity shows the value read back from the controller, so changes made from the front panel, V-Can or NovaLCT show up too. A light **quick refresh** reads just the controls and resolutions every 5 seconds (see the options), without waiting for the full update that reads every card. After you send a command the entity updates at once, and the next poll corrects it if the controller didn't apply it. The **raw** attribute of the display mode shows the register value (3 normal, 4 frozen, 5 black), which helps when checking another model.
 
 ```yaml
 action: select.select_option
@@ -187,7 +187,7 @@ NovaStar controllers have no official public API. NovaLCT talks to them over TCP
 - every 10 minutes, the screen layout (where each output and cabinet sits),
 - with control allowed, the display mode, brightness and fade-to-black time registers, the input table and the layers.
 
-A full poll of 144 cards takes about 4 seconds, so the default 30 s interval is comfortable. Very large walls may want 60 s.
+A full poll of 144 cards takes about 4 seconds, so the default 30 s interval is comfortable. Very large walls may want 60 s. The quick refresh is about ten small requests, so it adds little load.
 
 ### What "running on backup" means
 
