@@ -3,13 +3,13 @@
     "step": {
       "user": {
         "title": "Add a NovaStar controller",
-        "description": "Enter the IP address of the controller (for example a VX1000). Home Assistant connects to its control port and scans every output for receiving cards. The cards it finds become the expected layout, so any card that later stops answering is reported as a problem. Nothing is written to the controller unless you turn on control in the options.",
+        "description": "Controllers found on this network: {found}. Pick one from the list, or type the IP address of a controller on another network (for example a VX1000). Home Assistant connects to its control port and scans every output for receiving cards. The cards it finds become the expected layout, so any card that later stops answering is reported as a problem. Nothing is written to the controller unless you turn on control in the options.",
         "data": {
           "host": "Host",
           "port": "Port"
         },
         "data_description": {
-          "host": "For example 192.168.1.50. The port is 5200 unless you changed it."
+          "host": "Pick a controller found on the network or type an address, for example 192.168.1.50. The port is 5200 unless you changed it."
         }
       },
       "reconfigure": {
@@ -22,6 +22,10 @@
         "data_description": {
           "host": "For example 192.168.1.50. The port is 5200 unless you changed it."
         }
+      },
+      "discovery_confirm": {
+        "title": "Add the discovered controller",
+        "description": "A {model} was found at {host}. Home Assistant will scan its outputs for receiving cards and use them as the expected layout. Nothing is written to the controller unless you turn on control in the options."
       }
     },
     "error": {
@@ -30,8 +34,10 @@
     },
     "abort": {
       "already_configured": "This controller is already added.",
-      "reconfigure_successful": "The address was updated."
-    }
+      "reconfigure_successful": "The address was updated.",
+      "already_in_progress": "A setup for this controller is already in progress."
+    },
+    "flow_title": "{name}"
   },
   "options": {
     "step": {

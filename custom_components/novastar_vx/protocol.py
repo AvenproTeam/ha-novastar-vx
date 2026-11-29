@@ -21,8 +21,9 @@ from __future__ import annotations
 
 import asyncio
 import struct
-from collections.abc import Callable
-from dataclasses import dataclass, field
+from collections import Counter
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass, field, replace
 
 DEV_SENDER = 0x00
 DEV_RECEIVER = 0x01
@@ -74,6 +75,14 @@ FTB_UNIT = 0.02  # seconds per step of the FTB time register
 FTB_MIN = 0.5  # seconds, the range V-Can offers
 FTB_MAX = 2.0
 
+# Controllers on the same network answer a UDP broadcast, the way V-Can finds them:
+# the request is the text "rqProMI:" sent to port 3800, the answer "rpProMI:" followed
+# by "<mode>,<version>" (for example "rpProMI:App,0161").
+DISCOVERY_PORT = 3800
+DISCOVERY_REQUEST = b"rqProMI:"
+DISCOVERY_REPLY = b"rpProMI:"
+
+CARD_RETRIES_PER_POLL = 4  # second tries for unanswered cards, per poll
 MAX_PORTS = 16
 MAX_CARDS_PER_PORT = 256
 
@@ -148,6 +157,7 @@ class CardStatus:
     monitor_card_connected: bool = False
     module_status: bytes = b""
     raw: bytes = b""
+    via_backup: bool = False  # answered on the output's backup port, not on the main one
 
     @property
     def module_flag(self) -> int | None:
@@ -282,7 +292,9 @@ class ControllerStatus:
     redundancy: list[tuple[int, int]] = field(default_factory=list)
     redundant_state: dict[int, int] = field(default_factory=dict)
     backup_port_responding: dict[int, bool] = field(default_factory=dict)
+    cards_on_backup: dict[int, int] = field(default_factory=dict)  # main output -> cards
     cards: dict[tuple[int, int], CardStatus] = field(default_factory=dict)
+    module_flag_baseline: int | None = None  # what most cards report; see decode_baseline
     input_signals: list[InputSignal] = field(default_factory=list)  # empty if unsupported
     output_resolution: OutputResolution | None = None  # the LED screen
     monitor_resolution: OutputResolution | None = None  # the monitor (HDMI) output
@@ -307,6 +319,20 @@ def decode_monitor(port: int, index: int, data: bytes) -> CardStatus:
         module_status=bytes(data[11:27]),
         raw=bytes(data),
     )
+
+
+def module_flag_baseline(cards: Iterable[CardStatus]) -> int | None:
+    """Return the module flag most online cards report, or None if there is no clear one.
+
+    The meaning of this byte isn't documented, and on a real VX1000 every card reports the
+    same value (0xFF at one time, 0x00 at another). Comparing with a fixed value would flag
+    every cabinet. So a card is only worth a look when it differs from most of the others.
+    """
+    flags = [c.module_flag for c in cards if c.online and c.module_flag is not None]
+    if len(flags) < 3:
+        return None  # too few cards to say what is usual
+    value, count = Counter(flags).most_common(1)[0]
+    return value if count * 2 > len(flags) else None
 
 
 def decode_redundancy(data: bytes) -> list[tuple[int, int]]:
@@ -341,6 +367,7 @@ class NovaClient:
         self._writer: asyncio.StreamWriter | None = None
         self._serial = 0
         self._lock = asyncio.Lock()
+        self._on_backup: set[tuple[int, int]] = set()  # cards that answered on their backup
 
     async def connect(self) -> None:
         """Open the TCP connection if it isn't open."""
@@ -533,15 +560,33 @@ class NovaClient:
             raise NovaError("The controller did not answer the model id request")
         return int.from_bytes(data[:2], "little")
 
+    async def _count_cards(self, port: int, start: int = 0) -> int:
+        """Return the index after the last card of an unbroken run that answers on ``port``."""
+        count = start
+        while count < MAX_CARDS_PER_PORT:
+            if not await self.read(DEV_RECEIVER, port, count, ADDR_MODEL_ID, 2):
+                break
+            count += 1
+        return count
+
     async def discover(self) -> dict[int, int]:
-        """Return {output port: number of receiving cards} by probing each index."""
+        """Return {output port: number of receiving cards} by probing each index.
+
+        Backup outputs are not listed: they belong to their main output. If a cable is
+        broken, the cards after the break only answer on the backup output, so the count
+        goes on there. That keeps the layout right even when a scan runs during a fault.
+        """
+        table = await self.read(DEV_SENDER, 0, 0, ADDR_SENDER_BACKUP_TABLE, 64)
+        pairs = decode_redundancy(table or b"")
+        backup_of = dict(pairs)
+        backups = set(backup_of.values())
         layout: dict[int, int] = {}
         for port in range(MAX_PORTS):
-            count = 0
-            while count < MAX_CARDS_PER_PORT:
-                if not await self.read(DEV_RECEIVER, port, count, ADDR_MODEL_ID, 2):
-                    break
-                count += 1
+            if port in backups:
+                continue
+            count = await self._count_cards(port)
+            if port in backup_of:
+                count = await self._count_cards(backup_of[port], count)
             if count:
                 layout[port] = count
         return layout
@@ -554,6 +599,37 @@ class NovaClient:
         if not data or len(data) < 27:
             return CardStatus(port=port, index=index, online=False)
         return decode_monitor(port, index, data)
+
+    async def _read_card_any_path(
+        self, port: int, index: int, backup: int | None, retries: list[int]
+    ) -> CardStatus:
+        """Read a card on its main output, or on the backup output if the cable is broken.
+
+        With a break, the cards behind it answer only on the backup output, under the same
+        index. An unanswered request takes about half a second, so a card that was on the
+        backup last time is asked there first. A card that answers nowhere is asked once more
+        (a busy controller ignores a request now and then, which would flash the card as
+        offline for a whole update); ``retries`` limits how many second tries one poll spends.
+        """
+        key = (port, index)
+        for attempt in range(2):
+            order = [(port, False)]
+            if backup is not None:
+                order.insert(0 if key in self._on_backup else 1, (backup, True))
+            for output, via_backup in order:
+                card = await self.read_card(output, index)
+                if card.online:
+                    if via_backup:
+                        self._on_backup.add(key)
+                    else:
+                        self._on_backup.discard(key)
+                    return replace(card, port=port, via_backup=via_backup)
+            if attempt == 0:
+                if retries[0] <= 0:
+                    break
+                retries[0] -= 1
+        self._on_backup.discard(key)
+        return CardStatus(port=port, index=index, online=False)
 
     async def read_geometry(self, layout: dict[int, int]) -> ScreenGeometry | None:
         """Read where each output and card sits on the screen.
@@ -610,18 +686,74 @@ class NovaClient:
         table = await self.read(DEV_SENDER, 0, 0, ADDR_SENDER_BACKUP_TABLE, 64)
         status.redundancy = decode_redundancy(table or b"")
         state = await self.read(DEV_SENDER, 0, 0, ADDR_SENDER_REDUNDANT_STATE, 8) or b""
-        for main, backup in status.redundancy:
+        for main, _backup in status.redundancy:
             if main < len(state):
                 status.redundant_state[main] = state[main]
-            # While the main path is healthy, nothing answers on the backup output.
-            reply = await self.read(DEV_RECEIVER, backup, 0, ADDR_MODEL_ID, 2)
-            status.backup_port_responding[main] = bool(reply)
+        backup_of = dict(status.redundancy)
+        retries = [CARD_RETRIES_PER_POLL]
         for port, count in layout.items():
+            backup = backup_of.get(port)
             for index in range(count):
-                status.cards[(port, index)] = await self.read_card(port, index)
+                card = await self._read_card_any_path(port, index, backup, retries)
+                if card.via_backup:
+                    status.cards_on_backup[port] = status.cards_on_backup.get(port, 0) + 1
+                status.cards[(port, index)] = card
+        for main, _backup in status.redundancy:
+            status.backup_port_responding[main] = status.cards_on_backup.get(main, 0) > 0
+        status.module_flag_baseline = module_flag_baseline(status.cards.values())
         status.input_signals = await self.read_input_signals()
         status.output_resolution = await self.read_output_resolution()
         status.monitor_resolution = await self.read_monitor_resolution()
         if control:
             status.control = await self.read_control(layout, status.input_signals)
         return status
+
+
+@dataclass(frozen=True)
+class FoundController:
+    """A controller that answered the discovery broadcast."""
+
+    host: str
+    mode: str | None = None  # "App" while the controller runs its normal program
+    version: str | None = None
+
+
+def decode_discovery_reply(data: bytes, host: str) -> FoundController | None:
+    """Decode one answer to the discovery broadcast, or None if it isn't one."""
+    if not data.startswith(DISCOVERY_REPLY):
+        return None
+    text = data[len(DISCOVERY_REPLY) :].decode("ascii", errors="ignore")
+    mode, _, version = text.partition(",")
+    return FoundController(host, mode.strip() or None, version.strip() or None)
+
+
+async def discover_controllers(
+    broadcast_addresses: Iterable[str],
+    timeout: float = 2.0,
+    port: int = DISCOVERY_PORT,
+) -> list[FoundController]:
+    """Broadcast the discovery request and return the controllers that answer.
+
+    Only sends the request and listens; it never writes to a controller.
+    """
+    found: dict[str, FoundController] = {}
+
+    class Listener(asyncio.DatagramProtocol):
+        def datagram_received(self, data: bytes, addr: tuple[str, int]) -> None:
+            if controller := decode_discovery_reply(data, addr[0]):
+                found.setdefault(controller.host, controller)
+
+    loop = asyncio.get_running_loop()
+    transport, _ = await loop.create_datagram_endpoint(
+        Listener, local_addr=("0.0.0.0", 0), allow_broadcast=True
+    )
+    try:
+        for address in broadcast_addresses:
+            try:
+                transport.sendto(DISCOVERY_REQUEST, (address, port))
+            except OSError:
+                continue  # an interface that can't broadcast must not stop the others
+        await asyncio.sleep(timeout)
+    finally:
+        transport.close()
+    return list(found.values())

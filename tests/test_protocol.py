@@ -156,3 +156,92 @@ async def test_rejected_write_raises(fake_controller: FakeController) -> None:
             await client.set_brightness(256)
     finally:
         await client.close()
+
+
+async def test_cards_behind_a_break_are_read_on_the_backup_output(
+    fake_controller: FakeController,
+) -> None:
+    """Cards after a broken cable answer on the backup output and are still counted."""
+    fake_controller.cards = {0: 5, 1: 5}
+    fake_controller.reach[0] = 2  # output 1: cards 3-5 answer on output 3
+    client = NovaClient("127.0.0.1", fake_controller.port)
+    try:
+        status = await client.poll({0: 5, 1: 5})
+        assert all(card.online for card in status.cards.values())
+        assert [i for (p, i), c in status.cards.items() if p == 0 and c.via_backup] == [2, 3, 4]
+        assert not any(c.via_backup for (p, _), c in status.cards.items() if p == 1)
+        assert status.cards_on_backup == {0: 3}
+        assert status.backup_port_responding == {0: True, 1: False}
+        # A scan during the fault still finds every card, and lists only the main outputs.
+        assert await client.discover() == {0: 5, 1: 5}
+    finally:
+        await client.close()
+
+
+async def test_a_card_that_ignores_one_request_is_not_reported_offline(
+    fake_controller: FakeController,
+) -> None:
+    fake_controller.ignore_once = {(0, 1), (1, 2)}
+    client = NovaClient("127.0.0.1", fake_controller.port)
+    try:
+        status = await client.poll({0: 3, 1: 3})
+        assert all(card.online for card in status.cards.values())
+        assert not any(card.via_backup for card in status.cards.values())
+        assert fake_controller.ignore_once == set()  # both were asked twice
+    finally:
+        await client.close()
+
+
+async def test_a_dead_card_is_still_reported_offline(fake_controller: FakeController) -> None:
+    fake_controller.cards[0] = 2  # output 1, card 3 is gone for good
+    client = NovaClient("127.0.0.1", fake_controller.port)
+    try:
+        status = await client.poll({0: 3, 1: 3})
+        assert [c.online for (p, _), c in status.cards.items() if p == 0] == [True, True, False]
+        assert status.cards_on_backup == {}
+    finally:
+        await client.close()
+
+
+async def test_backup_follows_the_cable_being_repaired(fake_controller: FakeController) -> None:
+    """Cards seen on the backup are asked there first, and come back to the main output."""
+    fake_controller.cards = {0: 5, 1: 5}
+    fake_controller.reach[0] = 2
+    client = NovaClient("127.0.0.1", fake_controller.port)
+    try:
+        for _ in range(2):  # the second poll starts with the backup output for those cards
+            status = await client.poll({0: 5, 1: 5})
+            assert status.cards_on_backup == {0: 3}
+            assert all(card.online for card in status.cards.values())
+
+        del fake_controller.reach[0]  # the cable is repaired
+        status = await client.poll({0: 5, 1: 5})
+        assert status.cards_on_backup == {}
+        assert status.backup_port_responding == {0: False, 1: False}
+        assert all(card.online and not card.via_backup for card in status.cards.values())
+    finally:
+        await client.close()
+
+
+def _cards(*flags: int | None, online: bool = True):
+    from custom_components.novastar_vx.protocol import CardStatus
+
+    return [
+        CardStatus(
+            port=0, index=i, online=online, module_status=b"" if f is None else bytes([0, f])
+        )
+        for i, f in enumerate(flags)
+    ]
+
+
+def test_module_flag_baseline_is_what_most_cards_report() -> None:
+    from custom_components.novastar_vx.protocol import module_flag_baseline
+
+    assert module_flag_baseline(_cards(0xFF, 0xFF, 0xFF, 0x00)) == 0xFF
+    # A VX1000 whose cards all report 0x00 has nothing unusual: 0x00 is the baseline.
+    assert module_flag_baseline(_cards(0x00, 0x00, 0x00, 0x00)) == 0x00
+    # No clear majority, too few cards, offline cards and missing flags give no baseline.
+    assert module_flag_baseline(_cards(0x00, 0xFF, 0x01, 0x02)) is None
+    assert module_flag_baseline(_cards(0xFF, 0xFF)) is None
+    assert module_flag_baseline(_cards(0xFF, 0xFF, 0xFF, online=False)) is None
+    assert module_flag_baseline(_cards(None, None, None)) is None

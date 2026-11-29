@@ -31,6 +31,9 @@ BACKUP_TABLE = bytes.fromhex("9a 01 00 04 00 02 00 00 00 02 00 01 00 03") + byte
 REDUNDANT_STATE = bytes.fromhex("80 80 00 00 00 ff 00 af")
 
 
+MAX_CARDS = 1 << 16
+
+
 class FakeController:
     """Two main outputs (0, 1) with backups (2, 3), and `cards` cards per output."""
 
@@ -39,7 +42,12 @@ class FakeController:
         self.configured = {0: cards, 1: cards}  # layout stored in the controller
         self.monitor: dict[tuple[int, int], bytes] = {}
         self.redundant_state = REDUNDANT_STATE
-        self.backup_answers = False
+        # A broken cable: {main output: cards that still answer on the main output}. The
+        # cards after the break answer on the backup output (main + 2) under the same index.
+        self.reach: dict[int, int] = {}
+        # Cards (output, index) that ignore their next monitoring request, as a busy
+        # controller sometimes does.
+        self.ignore_once: set[tuple[int, int]] = set()
         # Control registers (live picture, 1.0 s fade to black), as a real VX1000 shows them.
         self.control = {
             ADDR_VIDEO_DISPLAY_MODE: b"\x03",
@@ -95,8 +103,16 @@ class FakeController:
                 ADDR_SENDER_REDUNDANT_STATE: self.redundant_state,
                 **self.control,
             }.get(addr)
-        main = port - 2 if self.backup_answers and port in (2, 3) else port
-        if card >= self.cards.get(main, 0):
+        if port in (2, 3):  # a backup output answers only for the cards behind a break
+            main = port - 2
+            if main not in self.reach or not self.reach[main] <= card < self.cards.get(main, 0):
+                return None
+        else:
+            main = port
+            if card >= min(self.reach.get(main, MAX_CARDS), self.cards.get(main, 0)):
+                return None
+        if addr == ADDR_SCANNER_ALL_MONITOR and (main, card) in self.ignore_once:
+            self.ignore_once.discard((main, card))
             return None
         if addr == ADDR_MODEL_ID:
             return b"\x04\x07"

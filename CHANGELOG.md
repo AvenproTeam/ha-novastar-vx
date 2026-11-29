@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.0 – 2026-11-29
+
+- **Fixed:** outputs running on their backup now show as running on backup. Before, only the first card of the backup output was checked, but after a broken cable the backup output answers for the cards behind the break, so it was never noticed (and the controller's redundancy register doesn't change). Now a card that doesn't answer on its main output is asked on the backup output, counts as online when it answers there, and the output's "Running on backup" sensor lists those cards in `cards_on_backup`.
+- **Fixed:** scanning the outputs during a cable break (when adding the controller, or with "Scan the outputs again") now counts the cards behind the break too, so the expected layout isn't left short.
+- **Fixed:** nearly every cabinet turned yellow with a module flag. The integration expected `0xFF`, but a real VX1000 reports the same value for every card, and today it is `0x00`. The flag is now compared with what most cards report, and only a card that differs is highlighted. "Cards with module flag" shows the usual value in `usual_flag`.
+- **Fixed:** a card that ignores one request (a busy controller does this now and then) is asked again before it is reported offline, so single cards no longer flash as faults for one update. A card that was on the backup output last time is asked there first, which keeps the update short when many cards are behind a break.
+- **New:** network discovery. The add-controller screen lists the controllers found on the network (the same broadcast V-Can uses) and still accepts any typed address. With one controller added, Home Assistant looks for others every 15 minutes and offers them under "Discovered".
+
 ## 1.3.0 – 2026-11-29
 
 - **New:** quick refresh. Display mode, brightness, fade-to-black time, layer inputs and all resolutions are now read every 5 seconds, separately from the full update that reads every card. Changes made in V-Can or on the front panel show up within seconds instead of at the next full update. Set the interval in the options ("Quick refresh", 2–60 s).

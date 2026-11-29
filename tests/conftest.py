@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import AsyncGenerator
+from unittest.mock import AsyncMock, patch
 
 import pytest
 
@@ -12,6 +13,17 @@ from .fake_device import FakeController
 @pytest.fixture(autouse=True)
 def auto_enable_custom_integrations(enable_custom_integrations):
     yield
+
+
+@pytest.fixture(autouse=True)
+def network_scan() -> AsyncMock:
+    """Never broadcast on the real network; tests set ``return_value`` to simulate a find."""
+    scan = AsyncMock(return_value=[])
+    with (
+        patch("custom_components.novastar_vx.config_flow.async_scan", scan),
+        patch("custom_components.novastar_vx.async_scan", scan),
+    ):
+        yield scan
 
 
 @pytest.fixture

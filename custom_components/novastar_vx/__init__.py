@@ -7,11 +7,14 @@ from pathlib import Path
 
 from homeassistant.components.frontend import add_extra_js_url
 from homeassistant.components.http import StaticPathConfig
+from homeassistant.config_entries import SOURCE_INTEGRATION_DISCOVERY
 from homeassistant.const import CONF_HOST, CONF_PORT, Platform
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import discovery_flow
 from homeassistant.helpers.event import async_track_time_interval
+from homeassistant.helpers.start import async_at_started
 from homeassistant.helpers.typing import ConfigType
 from homeassistant.loader import async_get_integration
 
@@ -19,11 +22,13 @@ from . import websocket
 from .const import (
     CONF_CONTROL_INTERVAL,
     DEFAULT_CONTROL_INTERVAL,
+    DEFAULT_PORT,
     DOMAIN,
     MAX_CONTROL_INTERVAL,
     MIN_CONTROL_INTERVAL,
 )
 from .coordinator import NovaConfigEntry, NovaCoordinator
+from .discovery import async_scan
 from .entity import controller_device
 from .protocol import NovaClient
 
@@ -37,6 +42,8 @@ PLATFORMS = [
 ]
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 CARD_URL = f"/{DOMAIN}/novastar-screen-card.js"
+DISCOVERY_INTERVAL = timedelta(minutes=15)
+_SCANNER = f"{DOMAIN}_scanner"  # entry id of the entry that looks for new controllers
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
@@ -48,6 +55,20 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         version = (await async_get_integration(hass, DOMAIN)).version
         add_extra_js_url(hass, f"{CARD_URL}?v={version}")
     return True
+
+
+async def _async_find_new_controllers(hass: HomeAssistant) -> None:
+    """Offer every controller on the network that isn't added yet."""
+    configured = {entry.unique_id for entry in hass.config_entries.async_entries(DOMAIN)}
+    for item in await async_scan(hass):
+        if f"{item.host}:{DEFAULT_PORT}" in configured:
+            continue
+        discovery_flow.async_create_flow(
+            hass,
+            DOMAIN,
+            {"source": SOURCE_INTEGRATION_DISCOVERY},
+            {CONF_HOST: item.host, "model_id": item.model_id, "mode": item.mode},
+        )
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: NovaConfigEntry) -> bool:
@@ -71,6 +92,20 @@ async def async_setup_entry(hass: HomeAssistant, entry: NovaConfigEntry) -> bool
     entry.async_on_unload(
         async_track_time_interval(hass, coordinator.async_fast_refresh, timedelta(seconds=interval))
     )
+    if hass.data.setdefault(_SCANNER, entry.entry_id) == entry.entry_id:
+        # One entry looks for other controllers now and then; Home Assistant lists any
+        # it finds under "Discovered" so they can be added with one click.
+        async def _scan(_now: object = None) -> None:
+            await _async_find_new_controllers(hass)
+
+        entry.async_on_unload(async_at_started(hass, _scan))
+        entry.async_on_unload(async_track_time_interval(hass, _scan, DISCOVERY_INTERVAL))
+
+        @callback
+        def _release() -> None:
+            hass.data.pop(_SCANNER, None)
+
+        entry.async_on_unload(_release)
     entry.async_on_unload(entry.add_update_listener(_async_reload))
     return True
 

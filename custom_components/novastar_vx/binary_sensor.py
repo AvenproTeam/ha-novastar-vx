@@ -115,6 +115,12 @@ class OutputOnBackup(NovaEntity, BinarySensorEntity):
         return {
             "backup_output": self.backup + 1,
             "backup_path_responding": data.backup_port_responding.get(self.main),
+            # Cards that only answer on the backup output (a cable is broken before them).
+            "cards_on_backup": [
+                card_label(card.port, card.index)
+                for card in data.cards.values()
+                if card.port == self.main and card.via_backup
+            ],
             "redundant_state_raw": f"0x{state:02X}" if state is not None else None,
         }
 
@@ -171,6 +177,8 @@ class CardProblem(NovaEntity, BinarySensorEntity):
         if card is not None and card.online:
             flag = card.module_flag
             attrs["module_flag"] = f"0x{flag:02X}" if flag is not None else None
+            usual = self.coordinator.data.module_flag_baseline
+            attrs["module_flag_usual"] = f"0x{usual:02X}" if usual is not None else None
             attrs["module_status_raw"] = card.module_status.hex(" ")
             attrs["monitor_card_connected"] = card.monitor_card_connected
         return attrs

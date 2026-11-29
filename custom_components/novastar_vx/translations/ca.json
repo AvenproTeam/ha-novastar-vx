@@ -3,13 +3,13 @@
     "step": {
       "user": {
         "title": "Afegeix un controlador NovaStar",
-        "description": "Introdueix l'adreça IP del controlador (per exemple un VX1000). Home Assistant es connecta al seu port de control i busca targetes receptores a cada sortida. Les targetes trobades passen a ser la distribució esperada, de manera que qualsevol targeta que deixi de respondre es marca com a problema. No s'escriu res al controlador tret que activis el control a les opcions.",
+        "description": "Controladors trobats en aquesta xarxa: {found}. Tria'n un de la llista, o escriu l'adreça IP d'un controlador d'una altra xarxa (per exemple una VX1000). Home Assistant es connecta al seu port de control i cerca targetes receptores a cada sortida. Les targetes que troba passen a ser la disposició esperada, així que qualsevol targeta que deixi de respondre es notifica com a problema. No s'escriu res al controlador tret que activis el control a les opcions.",
         "data": {
           "host": "Amfitrió",
           "port": "Port"
         },
         "data_description": {
-          "host": "Per exemple 192.168.1.50. El port és el 5200 tret que l'hagis canviat."
+          "host": "Tria un controlador trobat a la xarxa o escriu una adreça, per exemple 192.168.1.50. El port és 5200 tret que l'hagis canviat."
         }
       },
       "reconfigure": {
@@ -22,6 +22,10 @@
         "data_description": {
           "host": "Per exemple 192.168.1.50. El port és el 5200 tret que l'hagis canviat."
         }
+      },
+      "discovery_confirm": {
+        "title": "Afegeix el controlador trobat",
+        "description": "S'ha trobat una {model} a {host}. Home Assistant cercarà targetes receptores a les seves sortides i les farà servir com a disposició esperada. No s'escriu res al controlador tret que activis el control a les opcions."
       }
     },
     "error": {
@@ -30,8 +34,10 @@
     },
     "abort": {
       "already_configured": "Aquest controlador ja està afegit.",
-      "reconfigure_successful": "S'ha actualitzat l'adreça."
-    }
+      "reconfigure_successful": "S'ha actualitzat l'adreça.",
+      "already_in_progress": "Ja hi ha una configuració en curs per a aquest controlador."
+    },
+    "flow_title": "{name}"
   },
   "options": {
     "step": {

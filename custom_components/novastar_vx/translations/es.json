@@ -3,13 +3,13 @@
     "step": {
       "user": {
         "title": "Añadir un controlador NovaStar",
-        "description": "Introduce la dirección IP del controlador (por ejemplo un VX1000). Home Assistant se conecta a su puerto de control y busca tarjetas receptoras en cada salida. Las tarjetas encontradas pasan a ser la distribución esperada, así que cualquier tarjeta que deje de responder se marca como problema. No se escribe nada en el controlador salvo que actives el control en las opciones.",
+        "description": "Controladores encontrados en esta red: {found}. Elige uno de la lista, o escribe la dirección IP de un controlador de otra red (por ejemplo una VX1000). Home Assistant se conecta a su puerto de control y busca tarjetas receptoras en cada salida. Las tarjetas que encuentra pasan a ser la disposición esperada, así que cualquier tarjeta que deje de responder se notifica como un problema. No se escribe nada en el controlador salvo que actives el control en las opciones.",
         "data": {
           "host": "Host",
           "port": "Puerto"
         },
         "data_description": {
-          "host": "Por ejemplo 192.168.1.50. El puerto es 5200 salvo que lo hayas cambiado."
+          "host": "Elige un controlador encontrado en la red o escribe una dirección, por ejemplo 192.168.1.50. El puerto es 5200 salvo que lo hayas cambiado."
         }
       },
       "reconfigure": {
@@ -22,6 +22,10 @@
         "data_description": {
           "host": "Por ejemplo 192.168.1.50. El puerto es 5200 salvo que lo hayas cambiado."
         }
+      },
+      "discovery_confirm": {
+        "title": "Añadir el controlador encontrado",
+        "description": "Se ha encontrado una {model} en {host}. Home Assistant buscará tarjetas receptoras en sus salidas y las usará como disposición esperada. No se escribe nada en el controlador salvo que actives el control en las opciones."
       }
     },
     "error": {
@@ -30,8 +34,10 @@
     },
     "abort": {
       "already_configured": "Este controlador ya está añadido.",
-      "reconfigure_successful": "Se ha actualizado la dirección."
-    }
+      "reconfigure_successful": "Se ha actualizado la dirección.",
+      "already_in_progress": "Ya hay una configuración en curso para este controlador."
+    },
+    "flow_title": "{name}"
   },
   "options": {
     "step": {

@@ -73,9 +73,11 @@ Or by hand:
 
 1. Go to **Settings → Devices & services → Add integration**.
 2. Search for **NovaStar LED Controller**.
-3. Enter the controller's IP address. Leave the port at 5200 unless you changed it.
+3. Pick your controller from the list of those found on the network, or type its IP address (for example when it is on another network, through a VPN). Leave the port at 5200 unless you changed it.
 
 Home Assistant then scans every output for receiving cards, which takes a few seconds. **The cards it finds become the expected layout**, so add the controller while the whole screen is powered and working. Any expected card that later stops answering is reported as a problem.
+
+The scan uses the same broadcast V-Can uses, so it finds controllers on the networks Home Assistant is connected to. Once one controller is added, Home Assistant also checks every 15 minutes for other controllers and offers them under **Discovered**.
 
 You get one device for the controller and one device per Ethernet output.
 
@@ -181,7 +183,7 @@ The transition (cut / fade) effect and time, presets, and layer position, size o
 
 NovaStar controllers have no official public API. NovaLCT talks to them over TCP port 5200 using a binary register protocol, and this integration sends the same requests: reads for monitoring, and writes only for the optional [control](#control) entities. Each poll reads:
 
-- the controller's model and its backup (redundancy) table,
+- the controller's model and its backup (redundancy) table, and the redundancy state,
 - the output and monitor resolutions and the input table (which inputs have a signal, and its resolution),
 - the monitoring block of every expected receiving card (temperature, voltage, status),
 - every 10 minutes, the screen layout (where each output and cabinet sits),
@@ -191,16 +193,17 @@ A full poll of 144 cards takes about 4 seconds, so the default 30 s interval is 
 
 ### What "running on backup" means
 
-When the controller has a backup table (outputs paired as main → backup in NovaLCT), the sensor turns on if either of these happens:
+When the controller has a backup table (outputs paired as main → backup in NovaLCT), each Ethernet output is a loop that can be fed from either end. If a cable breaks, the cards after the break stop answering on the main output and answer on the backup output instead, under the same card number.
 
-- the backup output starts answering for the cards, which only happens when data reaches them that way, or
-- the controller's per-output redundancy state reports an error.
+Every poll, a card that doesn't answer on its main output is also asked on the backup output. If it answers there, it counts as online and the output's **Running on backup** sensor turns on. Its attribute `cards_on_backup` lists those cards (for example `P3-026` to `P3-036`), which is where the break is. The sensor also turns on if the controller's own redundancy state reports an error.
 
-This logic follows NovaLCT's behaviour, but it has only been seen in the healthy state so far. We'd love a diagnostics file captured during a real failover; see [Contributing](#contributing).
+This was checked on a real VX1000 with three outputs running on backup. The controller's redundancy state register did not change in that situation, so the cards are what the detection relies on. If a card doesn't answer on either output, it is reported as offline.
 
 ### Module flag
 
-Each receiving card reports a 16-byte module-status block. On healthy cards its last byte is usually `0xFF`. When it isn't, the cabinet turns **yellow** and counts in **Cards with module flag**, but it isn't treated as a fault. The exact meaning of this byte isn't documented, and it may reflect configuration rather than a failure. If you see it, compare the cabinet in NovaLCT's monitoring page.
+Each receiving card reports a 16-byte block that NovaStar calls the row/line information of the module status. Its last byte is the **module flag**. Nobody has documented what it means, and the rest of the block looks like configuration (data group order, a 0..F table) rather than a health report.
+
+On a real VX1000 **every card reports the same value**: `0xFF` at one time and `0x00` at another, with no fault anywhere. So the integration doesn't compare it with a fixed value. It looks at what most cards of the screen report (the attribute `usual_flag` of **Cards with module flag**) and highlights a card only when it differs from that. A cabinet highlighted this way is the odd one out, which is worth a look in NovaLCT, but it isn't treated as a fault. If all cards agree, nothing is highlighted.
 
 ### What it can't see
 

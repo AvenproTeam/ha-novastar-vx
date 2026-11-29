@@ -10,7 +10,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import CONF_TEMP_LIMIT, DEFAULT_TEMP_LIMIT, DOMAIN
 from .coordinator import NovaConfigEntry, NovaCoordinator
-from .protocol import CardStatus, model_name
+from .protocol import CardStatus, ControllerStatus, model_name
 
 
 def controller_device(coord: NovaCoordinator) -> DeviceInfo:
@@ -58,6 +58,12 @@ def card_problems(coord: NovaCoordinator, card: CardStatus | None) -> list[str]:
     return []
 
 
+def is_unusual_module_flag(data: ControllerStatus | None, card: CardStatus) -> bool:
+    """Whether the card's module flag differs from what most cards of the screen report."""
+    baseline = data.module_flag_baseline if data else None
+    return baseline is not None and card.module_flag not in (None, baseline)
+
+
 def card_warnings(coord: NovaCoordinator, card: CardStatus | None) -> list[str]:
     """Things worth a look that aren't failures (yellow on the screen map)."""
     if card is None or not card.online:
@@ -66,7 +72,7 @@ def card_warnings(coord: NovaCoordinator, card: CardStatus | None) -> list[str]:
     limit = coord.config_entry.options.get(CONF_TEMP_LIMIT, DEFAULT_TEMP_LIMIT)
     if card.temperature is not None and limit - WARNING_MARGIN <= card.temperature < limit:
         warnings.append("high_temperature")
-    if card.module_flag not in (None, 0xFF):
+    if is_unusual_module_flag(coord.data, card):
         warnings.append("module_flag")
     return warnings
 

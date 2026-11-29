@@ -60,7 +60,7 @@ async def test_problems_detected(hass: HomeAssistant, fake_controller: FakeContr
     fake_controller.cards[1] = 2  # card P2-003 stops answering
     fake_controller.monitor[(0, 1)] = bytes([0x80, 160]) + MONITOR_OK[2:]  # 80 °C
     fake_controller.monitor[(0, 0)] = MONITOR_OK[:26] + b"\x00" + MONITOR_OK[27:]
-    fake_controller.backup_answers = True  # output 1 now reached through output 3
+    fake_controller.reach[0] = 1  # a cable breaks on output 1: cards 2 and 3 answer on output 3
     await coord.async_refresh()
     await hass.async_block_till_done()
 
@@ -70,8 +70,13 @@ async def test_problems_detected(hass: HomeAssistant, fake_controller: FakeContr
         "P1-002": ["over_temperature"],
         "P2-003": ["offline"],
     }
-    assert problem.attributes["outputs_on_backup"] == [1, 2]
-    assert hass.states.get("binary_sensor.novastar_vx1000_output_1_running_on_backup").state == "on"
+    assert problem.attributes["outputs_on_backup"] == [1]
+    on_backup = hass.states.get("binary_sensor.novastar_vx1000_output_1_running_on_backup")
+    assert on_backup.state == "on"
+    assert on_backup.attributes["cards_on_backup"] == ["P1-002", "P1-003"]
+    assert (
+        hass.states.get("binary_sensor.novastar_vx1000_output_2_running_on_backup").state == "off"
+    )
     assert hass.states.get("sensor.novastar_vx1000_output_2_cards_online").state == "2"
     assert hass.states.get("sensor.novastar_vx1000_output_2_card_3_temperature").state == "unknown"
     assert hass.states.get("sensor.novastar_vx1000_cards_with_module_flag").state == "1"
@@ -104,3 +109,24 @@ async def test_not_ready(hass: HomeAssistant, socket_enabled) -> None:
     entry.add_to_hass(hass)
     await hass.config_entries.async_setup(entry.entry_id)
     assert entry.state is ConfigEntryState.SETUP_RETRY
+
+
+async def test_module_flag_is_judged_against_the_other_cards(
+    hass: HomeAssistant, fake_controller: FakeController
+) -> None:
+    """When every card reports the same flag (whatever it is), none is highlighted."""
+    for port in (0, 1):
+        for card in range(3):
+            fake_controller.monitor[(port, card)] = MONITOR_OK[:26] + b"\x00" + MONITOR_OK[27:]
+    entry = await _setup(hass, fake_controller)
+    flagged = hass.states.get("sensor.novastar_vx1000_cards_with_module_flag")
+    assert flagged.state == "0"
+    assert flagged.attributes["usual_flag"] == "0x00"
+
+    # One cabinet that differs from the rest is the one worth a look.
+    fake_controller.monitor[(1, 2)] = MONITOR_OK
+    await entry.runtime_data.async_refresh()
+    await hass.async_block_till_done()
+    flagged = hass.states.get("sensor.novastar_vx1000_cards_with_module_flag")
+    assert flagged.state == "1"
+    assert flagged.attributes["cards"] == {"P2-003": "0xFF"}

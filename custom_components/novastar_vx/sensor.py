@@ -11,7 +11,13 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .const import CONF_CARD_ENTITIES, DEFAULT_CARD_ENTITIES
 from .coordinator import NovaConfigEntry, NovaCoordinator
-from .entity import NovaEntity, card_label, controller_device, port_device
+from .entity import (
+    NovaEntity,
+    card_label,
+    controller_device,
+    is_unusual_module_flag,
+    port_device,
+)
 from .protocol import CardStatus, input_label
 
 ONLINE = "cards_online"
@@ -95,7 +101,8 @@ class Summary(NovaEntity, SensorEntity):
         if self.kind == ONLINE:
             return sum(c.online for c in cards)
         if self.kind == FLAGGED:
-            return sum(1 for c in cards if c.online and c.module_flag not in (None, 0xFF))
+            data = self.coordinator.data
+            return sum(1 for c in cards if c.online and is_unusual_module_flag(data, c))
         card = self._pick()
         if card is None:
             return None
@@ -112,12 +119,16 @@ class Summary(NovaEntity, SensorEntity):
                 "offline_cards": [card_label(c.port, c.index) for c in cards if not c.online],
             }
         if self.kind == FLAGGED:
+            data = self.coordinator.data
+            usual = data.module_flag_baseline
             return {
+                # Most cards report this value; the cards listed differ from it.
+                "usual_flag": f"0x{usual:02X}" if usual is not None else None,
                 "cards": {
                     card_label(c.port, c.index): f"0x{c.module_flag:02X}"
                     for c in cards
-                    if c.online and c.module_flag not in (None, 0xFF)
-                }
+                    if c.online and is_unusual_module_flag(data, c)
+                },
             }
         card = self._pick()
         return {"card": card_label(card.port, card.index)} if card else None
