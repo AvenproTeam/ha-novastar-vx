@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.2 – 2026-11-29
+
+- **Fixed:** in 1.4.1 the screen layout was not read at all during the first ten minutes after a host started, so the screen map fell back to one row per output until then. It is now read on the first update whatever the uptime. This also fixes a failing test on GitHub, which runs on a freshly started machine.
+
 ## 1.4.1 – 2026-11-29
 
 - **Fixed:** Home Assistant took a long time to start with this integration. The first update read the position of every card, one request each, and every card behind a broken cable waited half a second for a refusal on its main output first. On a real VX1000 with three outputs on backup, that made the first update about 54 seconds, and every ten minutes one update about 26 seconds long. Now:

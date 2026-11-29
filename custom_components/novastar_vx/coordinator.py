@@ -51,7 +51,7 @@ class NovaCoordinator(DataUpdateCoordinator[ControllerStatus]):
         # Expected cards per output port (0-based). JSON keys are strings.
         self.layout: dict[int, int] = {int(k): v for k, v in entry.data[CONF_LAYOUT].items()}
         self.geometry: ScreenGeometry | None = None
-        self._geometry_read = 0.0
+        self._geometry_read: float | None = None  # when the layout was last requested
         self._fast_lock = asyncio.Lock()
         self._geometry_task: asyncio.Task[None] | None = None
         self._last_control = 0.0  # when the last control command finished
@@ -156,7 +156,11 @@ class NovaCoordinator(DataUpdateCoordinator[ControllerStatus]):
     async def _async_update_data(self) -> ControllerStatus:
         try:
             status = await self.client.poll(self.layout, control=self.allow_control)
-            if time.monotonic() - self._geometry_read > GEOMETRY_REFRESH:
+            # None means never: time.monotonic() can be small on a host that just started.
+            if (
+                self._geometry_read is None
+                or time.monotonic() - self._geometry_read > GEOMETRY_REFRESH
+            ):
                 self._async_start_geometry_read()
             return status
         except NovaError as err:

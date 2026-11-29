@@ -54,3 +54,16 @@ async def test_screen_map(
 
     await client.send_json({"id": 3, "type": f"{DOMAIN}/subscribe_map", "entry_id": "nope"})
     assert (await client.receive_json())["error"]["code"] == "not_found"
+
+
+async def test_screen_map_is_read_on_a_host_that_just_started(
+    hass: HomeAssistant, fake_controller: FakeController
+) -> None:
+    """time.monotonic() is small right after a boot; the layout must still be read."""
+    from unittest.mock import patch
+
+    from .test_init import _setup
+
+    with patch("custom_components.novastar_vx.coordinator.time.monotonic", return_value=30.0):
+        entry = await _setup(hass, fake_controller)
+    assert entry.runtime_data.geometry is not None
