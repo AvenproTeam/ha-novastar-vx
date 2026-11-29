@@ -53,6 +53,7 @@ class NovaCoordinator(DataUpdateCoordinator[ControllerStatus]):
         self.geometry: ScreenGeometry | None = None
         self._geometry_read = 0.0
         self._fast_lock = asyncio.Lock()
+        self._geometry_task: asyncio.Task[None] | None = None
         self._last_control = 0.0  # when the last control command finished
 
     @property
@@ -109,28 +110,54 @@ class NovaCoordinator(DataUpdateCoordinator[ControllerStatus]):
                 return  # the regular poll reports an unreachable controller
             if self._last_control > started or self.data is None:
                 return  # a command finished while reading: these values may be stale
+            control = control if control is not None else self.data.control
+            current = self.data
+            if (
+                current.input_signals == inputs
+                and current.output_resolution == output
+                and current.monitor_resolution == monitor
+                and current.control == control
+            ):
+                return  # nothing changed: don't make every entity write its state again
             # Not async_set_updated_data: that would restart the regular poll timer.
             self.data = replace(
-                self.data,
+                current,
                 input_signals=inputs,
                 output_resolution=output,
                 monitor_resolution=monitor,
-                control=control if control is not None else self.data.control,
+                control=control,
             )
             self.async_update_listeners()
+
+    def _async_start_geometry_read(self) -> None:
+        """Read the screen layout in the background.
+
+        It is one request per card, which takes many seconds on a big screen. Reading it
+        inside the update would keep Home Assistant waiting when it starts, and make an
+        update in every ten minutes much longer than the rest.
+        """
+        if self._geometry_task is not None and not self._geometry_task.done():
+            return
+        self._geometry_read = time.monotonic()
+        self._geometry_task = self.config_entry.async_create_background_task(
+            self.hass, self._async_read_geometry(), name=f"{DOMAIN} screen layout"
+        )
+
+    async def _async_read_geometry(self) -> None:
+        try:
+            self.geometry = await self.client.read_geometry(self.layout)
+        except NovaError:
+            return  # the next update reports an unreachable controller
+        except Exception:  # an odd layout must never break monitoring
+            _LOGGER.exception("Could not read the screen layout")
+            self.geometry = None
+        self.async_update_listeners()
 
     async def _async_update_data(self) -> ControllerStatus:
         try:
             status = await self.client.poll(self.layout, control=self.allow_control)
-            if time.monotonic() - self._geometry_read > GEOMETRY_REFRESH or self.geometry is None:
-                self._geometry_read = time.monotonic()
-                try:
-                    self.geometry = await self.client.read_geometry(self.layout)
-                except NovaError:
-                    raise
-                except Exception:  # an odd layout must never break monitoring
-                    _LOGGER.exception("Could not read the screen layout")
-                    self.geometry = None
+            if time.monotonic() - self._geometry_read > GEOMETRY_REFRESH:
+                self._async_start_geometry_read()
             return status
         except NovaError as err:
             raise UpdateFailed(

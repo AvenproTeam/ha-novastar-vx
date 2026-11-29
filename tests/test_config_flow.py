@@ -36,7 +36,7 @@ async def test_user_flow(hass: HomeAssistant, fake_controller: FakeController) -
         CONF_PORT: fake_controller.port,
         CONF_LAYOUT: {"0": 3, "1": 3},
     }
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
 
     # The same controller can't be added twice.
     result = await _add(hass, fake_controller.port)
@@ -58,7 +58,7 @@ async def test_no_cards(hass: HomeAssistant, fake_controller: FakeController) ->
 
 async def test_options_and_rescan(hass: HomeAssistant, fake_controller: FakeController) -> None:
     entry = (await _add(hass, fake_controller.port))["result"]
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
 
     fake_controller.cards[1] = 5
     result = await hass.config_entries.options.async_init(entry.entry_id)
@@ -74,7 +74,7 @@ async def test_options_and_rescan(hass: HomeAssistant, fake_controller: FakeCont
         },
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
     assert entry.options == {
         CONF_SCAN_INTERVAL: 60,
         CONF_CONTROL_INTERVAL: 10,
@@ -89,7 +89,7 @@ async def test_options_and_rescan(hass: HomeAssistant, fake_controller: FakeCont
 
 async def test_allow_control_option(hass: HomeAssistant, fake_controller: FakeController) -> None:
     entry = (await _add(hass, fake_controller.port))["result"]
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
     assert hass.states.get("select.novastar_vx1000_display_mode") is None
 
     result = await hass.config_entries.options.async_init(entry.entry_id)
@@ -105,14 +105,14 @@ async def test_allow_control_option(hass: HomeAssistant, fake_controller: FakeCo
         },
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
     assert hass.states.get("select.novastar_vx1000_display_mode").state == "normal"
     assert fake_controller.writes == []
 
 
 async def test_reconfigure(hass: HomeAssistant, fake_controller: FakeController) -> None:
     entry = (await _add(hass, fake_controller.port))["result"]
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
 
     other = FakeController(cards=1)
     await other.start()
@@ -128,7 +128,7 @@ async def test_reconfigure(hass: HomeAssistant, fake_controller: FakeController)
         assert result["reason"] == "reconfigure_successful"
         assert entry.data[CONF_PORT] == other.port
         assert entry.data[CONF_LAYOUT] == {"0": 1, "1": 1}
-        await hass.async_block_till_done()
+        await hass.async_block_till_done(wait_background_tasks=True)
         assert await hass.config_entries.async_unload(entry.entry_id)
     finally:
         await other.stop()

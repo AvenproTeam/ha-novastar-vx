@@ -110,7 +110,7 @@ async def test_control_commands(hass: HomeAssistant, fake_controller: FakeContro
     # The next poll reads the real values back.
     entry = hass.config_entries.async_entries("novastar_vx")[0]
     await entry.runtime_data.async_refresh()
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
     assert hass.states.get("select.novastar_vx1000_display_mode").state == "normal"
     assert hass.states.get("number.novastar_vx1000_brightness").state == "50"
     assert hass.states.get("number.novastar_vx1000_fade_to_black_time").state == "1.5"
@@ -138,7 +138,7 @@ async def test_turning_control_off_removes_entities(
     assert hass.states.get("select.novastar_vx1000_display_mode") is not None
 
     hass.config_entries.async_update_entry(entry, options={CONF_ALLOW_CONTROL: False})
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
     assert entry.state is ConfigEntryState.LOADED
     for entity_id in CONTROL_ENTITIES:
         assert hass.states.get(entity_id) is None
@@ -158,7 +158,7 @@ async def test_retired_entities_are_removed(
     assert registry.async_get(old.entity_id) is not None
 
     await hass.config_entries.async_reload(entry.entry_id)
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
     assert registry.async_get(old.entity_id) is None
     assert hass.states.get("select.novastar_vx1000_display_mode") is not None
 
@@ -191,7 +191,7 @@ async def test_quick_refresh_shows_outside_changes(
 
     next_poll = coord._unsub_refresh  # the full poll stays scheduled
     await coord.async_fast_refresh()
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
 
     assert hass.states.get("select.novastar_vx1000_display_mode").state == "freeze"
     assert hass.states.get("switch.novastar_vx1000_freeze_image").state == "on"
@@ -215,7 +215,25 @@ async def test_quick_refresh_without_control(
         + (6000).to_bytes(2, "little")
     )
     await entry.runtime_data.async_fast_refresh()
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
     assert hass.states.get("sensor.novastar_vx1000_output_resolution").state == "3840x1080"
     assert hass.states.get("select.novastar_vx1000_display_mode") is None
     assert fake_controller.writes == []
+
+
+async def test_quick_refresh_stays_quiet_when_nothing_changed(
+    hass: HomeAssistant, fake_controller: FakeController
+) -> None:
+    """Entities are only told to update when a value changed, not every few seconds."""
+    entry = await _setup(hass, fake_controller, **{CONF_ALLOW_CONTROL: True})
+    coord = entry.runtime_data
+    updates: list[int] = []
+    coord.async_add_listener(lambda: updates.append(1))
+
+    await coord.async_fast_refresh()
+    assert updates == []
+
+    fake_controller.brightness = b"\x80"
+    await coord.async_fast_refresh()
+    assert updates == [1]
+    assert hass.states.get("number.novastar_vx1000_brightness").state == "50"

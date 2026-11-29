@@ -22,7 +22,7 @@ async def _setup(hass: HomeAssistant, device: FakeController, **options) -> Mock
     )
     entry.add_to_hass(hass)
     await hass.config_entries.async_setup(entry.entry_id)
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
     return entry
 
 
@@ -62,7 +62,7 @@ async def test_problems_detected(hass: HomeAssistant, fake_controller: FakeContr
     fake_controller.monitor[(0, 0)] = MONITOR_OK[:26] + b"\x00" + MONITOR_OK[27:]
     fake_controller.reach[0] = 1  # a cable breaks on output 1: cards 2 and 3 answer on output 3
     await coord.async_refresh()
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
 
     problem = hass.states.get("binary_sensor.novastar_vx1000_screen_problem")
     assert problem.state == "on"
@@ -126,7 +126,7 @@ async def test_module_flag_is_judged_against_the_other_cards(
     # One cabinet that differs from the rest is the one worth a look.
     fake_controller.monitor[(1, 2)] = MONITOR_OK
     await entry.runtime_data.async_refresh()
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
     flagged = hass.states.get("sensor.novastar_vx1000_cards_with_module_flag")
     assert flagged.state == "1"
     assert flagged.attributes["cards"] == {"P2-003": "0xFF"}

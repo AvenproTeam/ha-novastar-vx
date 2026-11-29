@@ -368,6 +368,8 @@ class NovaClient:
         self._serial = 0
         self._lock = asyncio.Lock()
         self._on_backup: set[tuple[int, int]] = set()  # cards that answered on their backup
+        self._break_ports: set[int] = set()  # outputs where a card answered on the backup
+        self._backup_of: dict[int, int] = {}  # main output -> its backup output
 
     async def connect(self) -> None:
         """Open the TCP connection if it isn't open."""
@@ -612,15 +614,18 @@ class NovaClient:
         offline for a whole update); ``retries`` limits how many second tries one poll spends.
         """
         key = (port, index)
+        # After the first card behind a break, the ones after it are behind it too.
+        prefer_backup = key in self._on_backup or port in self._break_ports
         for attempt in range(2):
             order = [(port, False)]
             if backup is not None:
-                order.insert(0 if key in self._on_backup else 1, (backup, True))
+                order.insert(0 if prefer_backup else 1, (backup, True))
             for output, via_backup in order:
                 card = await self.read_card(output, index)
                 if card.online:
                     if via_backup:
                         self._on_backup.add(key)
+                        self._break_ports.add(port)
                     else:
                         self._on_backup.discard(key)
                     return replace(card, port=port, via_backup=via_backup)
@@ -630,6 +635,18 @@ class NovaClient:
                 retries[0] -= 1
         self._on_backup.discard(key)
         return CardStatus(port=port, index=index, online=False)
+
+    async def _read_card_size(self, port: int, index: int) -> bytes | None:
+        """Read the size of the area a card drives, on the output the card answers on."""
+        backup = self._backup_of.get(port)
+        outputs = [port] if backup is None else [port, backup]
+        if (port, index) in self._on_backup:
+            outputs.reverse()  # a card behind a break answers only on the backup
+        for output in outputs:
+            size = await self.read(DEV_RECEIVER, output, index, ADDR_SCANNER_SIZE, 4)
+            if size:
+                return size
+        return None
 
     async def read_geometry(self, layout: dict[int, int]) -> ScreenGeometry | None:
         """Read where each output and card sits on the screen.
@@ -661,7 +678,7 @@ class NovaClient:
                 return None
             for index in range(count):
                 cx, cy = struct.unpack("<HH", table[index * 4 : index * 4 + 4])
-                size = await self.read(DEV_RECEIVER, port, index, ADDR_SCANNER_SIZE, 4)
+                size = await self._read_card_size(port, index)
                 w, h = struct.unpack("<HH", size) if size and len(size) == 4 else (0, 0)
                 if not w or not h or w == 0xFFFF:
                     w = h = 0  # card offline right now; sized from its neighbours below
@@ -689,7 +706,8 @@ class NovaClient:
         for main, _backup in status.redundancy:
             if main < len(state):
                 status.redundant_state[main] = state[main]
-        backup_of = dict(status.redundancy)
+        backup_of = self._backup_of = dict(status.redundancy)
+        self._break_ports = set()
         retries = [CARD_RETRIES_PER_POLL]
         for port, count in layout.items():
             backup = backup_of.get(port)

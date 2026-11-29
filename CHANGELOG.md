@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.1 – 2026-11-29
+
+- **Fixed:** Home Assistant took a long time to start with this integration. The first update read the position of every card, one request each, and every card behind a broken cable waited half a second for a refusal on its main output first. On a real VX1000 with three outputs on backup, that made the first update about 54 seconds, and every ten minutes one update about 26 seconds long. Now:
+  - the screen layout is read in the background, so it no longer holds up startup or the updates;
+  - after the first card behind a break, the next ones on that output are asked on the backup output first;
+  - the same applies when reading the card sizes for the layout.
+  The first update on that unit dropped from about 54 s to about 11 s over a VPN (it is quicker on a local network).
+- The quick refresh no longer makes every entity write its state again when nothing changed.
+
 ## 1.4.0 – 2026-11-29
 
 - **Fixed:** outputs running on their backup now show as running on backup. Before, only the first card of the backup output was checked, but after a broken cable the backup output answers for the cards behind the break, so it was never noticed (and the controller's redundancy register doesn't change). Now a card that doesn't answer on its main output is asked on the backup output, counts as online when it answers there, and the output's "Running on backup" sensor lists those cards in `cards_on_backup`.
