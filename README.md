@@ -137,9 +137,16 @@ Or pick **NovaStar screen map** in the card picker; it has a visual editor. In a
 | Colour | Meaning |
 | --- | --- |
 | 🟩 Green | Answering and within limits. |
-| 🟨 Yellow | Worth a look: within 10 °C of the temperature alarm, or the module flag is set. |
+| 🟨 Yellow | Worth a look: within 10 °C of the temperature alarm, or the module flag differs from most cards. |
 | 🟥 Red, blinking | Offline (not answering) or over the temperature alarm. |
-| Purple outline | That output is running on its backup. |
+| Purple outline around an output | That output is running on its backup. |
+| Hatched, purple border | That cabinet is fed through the backup output. It keeps its colour, so a hot or offline cabinet still shows. |
+| ✕ between two cabinets | The cut point: the cable between the last cabinet that answers on the main output and the first one that answers on the backup. That is the cable to check. |
+| ↓ on a cabinet | Where the backup signal enters, at the end of the chain. |
+
+Tap a cabinet that runs on backup and the details say which backup output feeds it and which two cabinets the cable to check lies between. If a whole output runs on backup, the main cable of that output is the one to check.
+
+The texts of the card follow the language of Home Assistant (English, Spanish and Catalan).
 
 Cabinet positions come from the screen configuration stored in the controller (made with NovaLCT). If the controller doesn't report them, the card falls back to one row per output in chain order and tells you so.
 
@@ -195,7 +202,7 @@ A full poll of 144 cards takes about 4 seconds, so the default 30 s interval is 
 
 When the controller has a backup table (outputs paired as main → backup in NovaLCT), each Ethernet output is a loop that can be fed from either end. If a cable breaks, the cards after the break stop answering on the main output and answer on the backup output instead, under the same card number.
 
-Every poll, a card that doesn't answer on its main output is also asked on the backup output. If it answers there, it counts as online and the output's **Running on backup** sensor turns on. Its attribute `cards_on_backup` lists those cards (for example `P3-026` to `P3-036`), which is where the break is. The sensor also turns on if the controller's own redundancy state reports an error.
+Every poll, a card that doesn't answer on its main output is also asked on the backup output. If it answers there, it counts as online and the output's **Running on backup** sensor turns on. Its attribute `cards_on_backup` lists those cards (for example `P3-026` to `P3-036`). The attributes `break_after_card` and `break_before_card` name the two cabinets the cable to check lies between (`P3-025` and `P3-026`), `backup_entry_card` the cabinet where the backup signal enters (`P3-036`), and `backup_runs` every run of cabinets on backup. They can go into a notification, for example `{{ state_attr('binary_sensor.…_running_on_backup', 'break_after_card') }}`. The sensor also turns on if the controller's own redundancy state reports an error.
 
 If more cards answer than the expected layout includes (for example because the outputs were scanned while a cable was broken, so the cards behind the break were missed), Home Assistant shows a notice under **Repairs** and, if they are still answering ten minutes later, adds them to the layout by itself. The layout only grows this way; a card that stops answering stays expected and is reported as offline.
 

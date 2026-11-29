@@ -11,7 +11,7 @@ from homeassistant.core import HomeAssistant, callback
 
 from .const import DOMAIN
 from .coordinator import NovaCoordinator
-from .entity import card_label, card_problems, card_warnings, is_on_backup
+from .entity import backup_runs, card_label, card_problems, card_warnings, is_on_backup
 from .protocol import model_name
 
 
@@ -52,6 +52,8 @@ def build_map(coord: NovaCoordinator) -> dict[str, Any]:
                 "cards": count,
                 "backup_output": backup + 1 if backup is not None else None,
                 "on_backup": is_on_backup(coord, port) if data else None,
+                # 1-based [first, last] of each run of cards that answer on the backup output.
+                "backup_runs": [[a + 1, b + 1] for a, b in backup_runs(data, port)],
                 "rect": [rect.x, rect.y, rect.width, rect.height] if rect else None,
             }
         )
@@ -66,6 +68,7 @@ def build_map(coord: NovaCoordinator) -> dict[str, Any]:
                     "output": port + 1,
                     "index": index + 1,
                     "level": "error" if problems else "warning" if warnings else "ok",
+                    "via_backup": bool(card and card.via_backup),
                     "problems": problems,
                     "warnings": warnings,
                     "temperature": card.temperature if card else None,

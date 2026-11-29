@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.5.0 – 2026-11-29
+
+- **New:** the screen map card shows which cabinets run on the backup output. They are hatched with a purple border and keep their health colour. A ✕ marks the cut point between the last cabinet that answers on the main output and the first on the backup, which is the cable to check, and an arrow marks the cabinet where the backup signal enters. Tapping a cabinet on backup says which backup output feeds it and between which two cabinets to look. If a whole output runs on backup, it points to the output's main cable.
+- **New:** the texts of the screen map card follow the language of Home Assistant (English, Spanish, Catalan).
+- **New:** the "Running on backup" sensors have the attributes `break_after_card`, `break_before_card`, `backup_entry_card` and `backup_runs`, to use in notifications.
+- The module flag text on the card now says the flag differs from most cards, matching how it is judged.
+
 ## 1.4.3 – 2026-11-29
 
 - **Fixed:** an output running on its backup could go unnoticed, and part of it be missing from the screen map. A layout saved while a cable was broken misses the cards behind the break, so they weren't read, and nothing told you to scan the outputs again.

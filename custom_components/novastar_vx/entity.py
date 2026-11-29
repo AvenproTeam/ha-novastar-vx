@@ -89,6 +89,25 @@ def card_issues(coord: NovaCoordinator, port: int | None = None) -> dict[str, li
     return issues
 
 
+def backup_runs(data: ControllerStatus | None, port: int) -> list[tuple[int, int]]:
+    """Return the runs of consecutive cards of an output that answer on the backup output.
+
+    Each run is (first, last), 0-based. With a broken cable there is normally one: the
+    cable is cut between the card before ``first`` and ``first``, and the backup signal
+    comes in at ``last``, the end of the chain.
+    """
+    if data is None:
+        return []
+    indexes = sorted(i for (p, i), card in data.cards.items() if p == port and card.via_backup)
+    runs: list[tuple[int, int]] = []
+    for index in indexes:
+        if runs and runs[-1][1] == index - 1:
+            runs[-1] = (runs[-1][0], index)
+        else:
+            runs.append((index, index))
+    return runs
+
+
 def is_on_backup(coord: NovaCoordinator, main: int) -> bool | None:
     """Whether a main output is being fed through its backup output."""
     data = coord.data

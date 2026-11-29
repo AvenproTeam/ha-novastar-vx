@@ -13,6 +13,7 @@ from .const import CONF_CARD_ENTITIES, DEFAULT_CARD_ENTITIES
 from .coordinator import NovaConfigEntry, NovaCoordinator
 from .entity import (
     NovaEntity,
+    backup_runs,
     card_issues,
     card_label,
     card_problems,
@@ -127,6 +128,23 @@ class OutputOnBackup(NovaEntity, BinarySensorEntity):
                 if card.port == self.main and card.via_backup
             ],
             "redundant_state_raw": f"0x{state:02X}" if state is not None else None,
+            **self._backup_location(),
+        }
+
+    def _backup_location(self) -> dict[str, Any]:
+        """Where the cable to check is: between two cards, and where the backup signal enters."""
+        runs = backup_runs(self.coordinator.data, self.main)
+
+        def label(index: int) -> str:
+            return card_label(self.main, index)
+
+        first = runs[0] if runs else None
+        return {
+            # The cable is cut between the card before the first backup card, and that one.
+            "break_after_card": label(first[0] - 1) if first and first[0] > 0 else None,
+            "break_before_card": label(first[0]) if first else None,
+            "backup_entry_card": label(first[1]) if first else None,
+            "backup_runs": [{"first": label(a), "last": label(b)} for a, b in runs],
         }
 
 

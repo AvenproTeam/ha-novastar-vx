@@ -67,3 +67,55 @@ async def test_screen_map_is_read_on_a_host_that_just_started(
     with patch("custom_components.novastar_vx.coordinator.time.monotonic", return_value=30.0):
         entry = await _setup(hass, fake_controller)
     assert entry.runtime_data.geometry is not None
+
+
+async def test_map_shows_which_cards_run_on_the_backup_output(
+    hass: HomeAssistant, fake_controller: FakeController, hass_ws_client
+) -> None:
+    from homeassistant.helpers import issue_registry as ir  # noqa: F401
+
+    from .test_init import _setup
+
+    fake_controller.cards = {0: 5, 1: 3}
+    fake_controller.reach[0] = 2  # cards 3-5 of output 1 answer only on the backup output
+    entry = await _setup(hass, fake_controller)
+    # The saved layout must include them for the map to show them.
+    hass.config_entries.async_update_entry(entry, data={**entry.data, "layout": {"0": 5, "1": 3}})
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+    client = await hass_ws_client(hass)
+    await client.send_json({"id": 1, "type": f"{DOMAIN}/subscribe_map"})
+    assert (await client.receive_json())["success"]
+    event = (await client.receive_json())["event"]
+
+    assert event["outputs"][0]["backup_runs"] == [[3, 5]]
+    assert event["outputs"][1]["backup_runs"] == []
+    via = {c["id"] for c in event["cards"] if c["via_backup"]}
+    assert via == {"P1-003", "P1-004", "P1-005"}
+    assert all(c["level"] == "ok" for c in event["cards"])  # on backup is not a fault
+
+    sensor = hass.states.get("binary_sensor.novastar_vx1000_output_1_running_on_backup")
+    assert sensor.state == "on"
+    assert sensor.attributes["break_after_card"] == "P1-002"
+    assert sensor.attributes["break_before_card"] == "P1-003"
+    assert sensor.attributes["backup_entry_card"] == "P1-005"
+    assert sensor.attributes["backup_runs"] == [{"first": "P1-003", "last": "P1-005"}]
+    other = hass.states.get("binary_sensor.novastar_vx1000_output_2_running_on_backup")
+    assert other.attributes["break_after_card"] is None
+    assert other.attributes["backup_runs"] == []
+
+
+def test_backup_runs_group_consecutive_cards() -> None:
+    from custom_components.novastar_vx.entity import backup_runs
+    from custom_components.novastar_vx.protocol import CardStatus, ControllerStatus
+
+    def card(i: int, via: bool) -> CardStatus:
+        return CardStatus(port=0, index=i, online=True, via_backup=via)
+
+    data = ControllerStatus(
+        model_id=0x620C,
+        cards={(0, i): card(i, i in (1, 2, 5)) for i in range(7)},
+    )
+    assert backup_runs(data, 0) == [(1, 2), (5, 5)]
+    assert backup_runs(data, 1) == []
+    assert backup_runs(None, 0) == []
