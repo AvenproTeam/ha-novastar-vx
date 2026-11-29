@@ -89,7 +89,12 @@ class ScreenProblem(NovaEntity, BinarySensorEntity):
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        return self._issues()
+        attrs = self._issues()
+        # Not a problem by itself: the saved layout misses cards that do answer.
+        attrs["outputs_with_more_cards"] = {
+            str(port + 1): count for port, count in self.coordinator.cards_beyond_layout.items()
+        }
+        return attrs
 
 
 class OutputOnBackup(NovaEntity, BinarySensorEntity):

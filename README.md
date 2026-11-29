@@ -85,7 +85,7 @@ You get one device for the controller and one device per Ethernet output.
 
 | Where | What |
 | --- | --- |
-| **Configure** on the integration entry | Update interval (10–3600 s, default 30 s). Quick refresh (2–60 s, default 5 s): how often the controls and resolutions are read. Card temperature alarm (default 70 °C). Whether to create entities for every card. **Allow control**: creates the [control entities](#control) (off by default). **Scan the outputs again**: use after adding, removing or re-cabling cabinets. |
+| **Configure** on the integration entry | Update interval (10–3600 s, default 30 s). Quick refresh (2–60 s, default 5 s): how often the controls and resolutions are read. Card temperature alarm (default 70 °C). Whether to create entities for every card. **Allow control**: creates the [control entities](#control) (off by default). **Scan the outputs again**: use after adding, removing or re-cabling cabinets (cards that answer beyond the expected layout are also added by themselves, see [What "running on backup" means](#what-running-on-backup-means)). |
 | **Reconfigure** on the integration entry | Change the controller's address. The outputs are scanned again. |
 
 ## Entities
@@ -196,6 +196,8 @@ A full poll of 144 cards takes about 4 seconds, so the default 30 s interval is 
 When the controller has a backup table (outputs paired as main → backup in NovaLCT), each Ethernet output is a loop that can be fed from either end. If a cable breaks, the cards after the break stop answering on the main output and answer on the backup output instead, under the same card number.
 
 Every poll, a card that doesn't answer on its main output is also asked on the backup output. If it answers there, it counts as online and the output's **Running on backup** sensor turns on. Its attribute `cards_on_backup` lists those cards (for example `P3-026` to `P3-036`), which is where the break is. The sensor also turns on if the controller's own redundancy state reports an error.
+
+If more cards answer than the expected layout includes (for example because the outputs were scanned while a cable was broken, so the cards behind the break were missed), Home Assistant shows a notice under **Repairs** and, if they are still answering ten minutes later, adds them to the layout by itself. The layout only grows this way; a card that stops answering stays expected and is reported as offline.
 
 This was checked on a real VX1000 with three outputs running on backup. The controller's redundancy state register did not change in that situation, so the cards are what the detection relies on. If a card doesn't answer on either output, it is reported as offline.
 

@@ -636,6 +636,24 @@ class NovaClient:
         self._on_backup.discard(key)
         return CardStatus(port=port, index=index, online=False)
 
+    async def read_cards_beyond_layout(self, layout: dict[int, int]) -> dict[int, int]:
+        """Return {output: number of cards} that answer after the last expected card.
+
+        The expected layout is what a scan found. If a cable was broken at that moment, the
+        cards behind the break were missed, and they keep being missed (not read, not on
+        the map) until the outputs are scanned again. Cards behind a break answer on the
+        backup output, so both are asked.
+        """
+        extra: dict[int, int] = {}
+        for port, count in layout.items():
+            end = await self._count_cards(port, count)
+            backup = self._backup_of.get(port)
+            if backup is not None:
+                end = max(end, await self._count_cards(backup, count))
+            if end > count:
+                extra[port] = end - count
+        return extra
+
     async def _read_card_size(self, port: int, index: int) -> bytes | None:
         """Read the size of the area a card drives, on the output the card answers on."""
         backup = self._backup_of.get(port)

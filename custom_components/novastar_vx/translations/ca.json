@@ -179,5 +179,11 @@
     "control_failed": {
       "message": "El controlador no ha acceptat l'ordre: {error}"
     }
+  },
+  "issues": {
+    "layout_short": {
+      "title": "Falten targetes a la disposició esperada",
+      "description": "A {name} responen més targetes de les que inclou la disposició esperada. Sortides (targetes de més): {outputs}. Sol passar quan les sortides es van cercar amb un cable tallat, i es van perdre les targetes que queden després del tall. Si continuen responent a la propera comprovació (d'aquí a uns deu minuts), Home Assistant les afegeix sol a la disposició esperada. Pots fer-ho ara: obre Configura a la integració, activa \"Torna a buscar a les sortides\" i desa."
+    }
   }
 }

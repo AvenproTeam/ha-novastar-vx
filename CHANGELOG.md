@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.4.3 – 2026-11-29
+
+- **Fixed:** an output running on its backup could go unnoticed, and part of it be missing from the screen map. A layout saved while a cable was broken misses the cards behind the break, so they weren't read, and nothing told you to scan the outputs again.
+- **New:** the expected layout now extends itself. In the background (every ten minutes) Home Assistant checks whether more cards answer than the layout includes, on the main output or on its backup. The first time it shows a notice under Repairs naming the outputs. If the cards are still answering at the next check, they are added to the layout and the notice goes away. The layout only grows this way: a card that stops answering stays expected, so it is still reported as a problem. "Scan the outputs again" in the options still does it at once. The screen problem sensor lists the cards in `outputs_with_more_cards`.
+
 ## 1.4.2 – 2026-11-29
 
 - **Fixed:** in 1.4.1 the screen layout was not read at all during the first ten minutes after a host started, so the screen map fell back to one row per output until then. It is now read on the first update whatever the uptime. This also fixes a failing test on GitHub, which runs on a freshly started machine.

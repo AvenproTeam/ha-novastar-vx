@@ -12,6 +12,7 @@ from datetime import datetime, timedelta
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .const import (
@@ -54,6 +55,8 @@ class NovaCoordinator(DataUpdateCoordinator[ControllerStatus]):
         self._geometry_read: float | None = None  # when the layout was last requested
         self._fast_lock = asyncio.Lock()
         self._geometry_task: asyncio.Task[None] | None = None
+        self.cards_beyond_layout: dict[int, int] = {}  # output -> cards the layout misses
+        self._beyond_before: dict[int, int] = {}  # what the previous check found
         self._last_control = 0.0  # when the last control command finished
 
     @property
@@ -146,12 +149,64 @@ class NovaCoordinator(DataUpdateCoordinator[ControllerStatus]):
     async def _async_read_geometry(self) -> None:
         try:
             self.geometry = await self.client.read_geometry(self.layout)
+            self.cards_beyond_layout = await self.client.read_cards_beyond_layout(self.layout)
         except NovaError:
             return  # the next update reports an unreachable controller
         except Exception:  # an odd layout must never break monitoring
             _LOGGER.exception("Could not read the screen layout")
             self.geometry = None
+        if self._async_extend_layout():
+            return  # the entry reloads with the longer layout
+        self._async_update_layout_issue()
         self.async_update_listeners()
+
+    def _async_extend_layout(self) -> bool:
+        """Add cards that answered at two checks in a row to the expected layout.
+
+        The layout only ever grows here: a card that stops answering stays expected, so it
+        is still reported as a problem. Waiting for a second check avoids adding cards that
+        were answering only while someone was changing the cabling.
+        """
+        confirmed = {
+            port: min(count, self._beyond_before[port])
+            for port, count in self.cards_beyond_layout.items()
+            if port in self._beyond_before
+        }
+        self._beyond_before = dict(self.cards_beyond_layout)
+        if not confirmed:
+            return False
+        layout = {str(port): count + confirmed.get(port, 0) for port, count in self.layout.items()}
+        _LOGGER.info(
+            "Adding cards to the expected layout of %s (output: extra cards): %s",
+            self.config_entry.title,
+            {port + 1: n for port, n in confirmed.items()},
+        )
+        ir.async_delete_issue(self.hass, DOMAIN, f"layout_short_{self.config_entry.entry_id}")
+        self.hass.config_entries.async_update_entry(
+            self.config_entry, data={**self.config_entry.data, CONF_LAYOUT: layout}
+        )
+        return True
+
+    def _async_update_layout_issue(self) -> None:
+        """Tell the user when cards answer that the expected layout doesn't include."""
+        issue_id = f"layout_short_{self.config_entry.entry_id}"
+        if not self.cards_beyond_layout:
+            ir.async_delete_issue(self.hass, DOMAIN, issue_id)
+            return
+        ir.async_create_issue(
+            self.hass,
+            DOMAIN,
+            issue_id,
+            is_fixable=False,
+            severity=ir.IssueSeverity.WARNING,
+            translation_key="layout_short",
+            translation_placeholders={
+                "name": self.config_entry.title,
+                "outputs": ", ".join(
+                    f"{port + 1} (+{n})" for port, n in sorted(self.cards_beyond_layout.items())
+                ),
+            },
+        )
 
     async def _async_update_data(self) -> ControllerStatus:
         try:

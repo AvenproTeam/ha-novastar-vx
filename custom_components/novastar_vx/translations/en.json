@@ -179,5 +179,11 @@
     "control_failed": {
       "message": "The controller did not accept the command: {error}"
     }
+  },
+  "issues": {
+    "layout_short": {
+      "title": "Cards missing from the expected layout",
+      "description": "On {name}, more cards answer than the expected layout includes. Outputs (extra cards): {outputs}. This usually happens when the outputs were scanned while a cable was broken, so the cards behind the break were missed. If they are still answering at the next check (in about ten minutes), Home Assistant adds them to the expected layout by itself. You can do it right away: open Configure on the integration, turn on \"Scan the outputs again\" and save."
+    }
   }
 }

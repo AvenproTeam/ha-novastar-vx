@@ -179,5 +179,11 @@
     "control_failed": {
       "message": "El controlador no aceptó el comando: {error}"
     }
+  },
+  "issues": {
+    "layout_short": {
+      "title": "Faltan tarjetas en la disposición esperada",
+      "description": "En {name} responden más tarjetas de las que incluye la disposición esperada. Salidas (tarjetas de más): {outputs}. Suele pasar cuando las salidas se buscaron con un cable cortado, y se perdieron las tarjetas que quedan tras el corte. Si siguen respondiendo en la próxima comprobación (en unos diez minutos), Home Assistant las añade solo a la disposición esperada. Puedes hacerlo ya: abre Configurar en la integración, activa \"Volver a buscar en las salidas\" y guarda."
+    }
   }
 }
