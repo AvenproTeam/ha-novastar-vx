@@ -139,10 +139,9 @@ Or pick **NovaStar screen map** in the card picker; it has a visual editor. In a
 | 🟩 Green | Answering and within limits. |
 | 🟨 Yellow | Worth a look: within 10 °C of the temperature alarm, or the module flag differs from most cards. |
 | 🟥 Red, blinking | Offline (not answering) or over the temperature alarm. |
-| Purple outline around an output | That output is running on its backup. |
 | Hatched, purple border | That cabinet is fed through the backup output. It keeps its colour, so a hot or offline cabinet still shows. |
 | ✕ between two cabinets | The cut point: the cable between the last cabinet that answers on the main output and the first one that answers on the backup. That is the cable to check. |
-| ↓ on a cabinet | Where the backup signal enters, at the end of the chain. |
+| **B** badge on a cabinet | Where the backup signal enters, at the end of the chain. |
 
 Tap a cabinet that runs on backup and the details say which backup output feeds it and which two cabinets the cable to check lies between. If a whole output runs on backup, the main cable of that output is the one to check.
 
@@ -285,6 +284,8 @@ Bug reports, captures from other controller models, translations and pull reques
 ## Credits
 
 The register addresses come from [sarakusha/novastar](https://github.com/sarakusha/novastar) (MIT), a reverse-engineered NovaStar library. The control commands come from the NovaStar protocol sheets published in that repository's `doc` folder. Many thanks to its author.
+
+The cable cut marker on the screen map uses the *circle-xmark* icon (Regular style) from [Font Awesome Free](https://fontawesome.com) 7.3.1 by Fonticons, Inc., licensed [CC BY 4.0](https://fontawesome.com/license/free).
 
 ## Disclaimer
 

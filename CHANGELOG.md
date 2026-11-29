@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.5.1 – 2026-11-29
+
+- The screen map card is calmer: the purple outline around a whole output is gone (the hatched cabinets are enough), the chips of outputs on backup are grey, and the cabinet where the backup signal enters is marked with a "B" badge instead of an arrow, since the direction of the cable can't be drawn from inside the map. The cable cut marker is now the *circle-xmark* icon (Regular style) from Font Awesome Free (CC BY 4.0), also in the legend.
+
 ## 1.5.0 – 2026-11-29
 
 - **New:** the screen map card shows which cabinets run on the backup output. They are hatched with a purple border and keep their health colour. A ✕ marks the cut point between the last cabinet that answers on the main output and the first on the backup, which is the cable to check, and an arrow marks the cabinet where the backup signal enters. Tapping a cabinet on backup says which backup output feeds it and between which two cabinets to look. If a whole output runs on backup, it points to the output's main cable.

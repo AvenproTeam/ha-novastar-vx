@@ -3,8 +3,8 @@
  * Shows every cabinet (receiving card) where it physically sits on the screen,
  * coloured green / yellow / red, so technicians can find a failing cabinet fast.
  * Cabinets that run on the backup output are hatched with a purple border, the
- * cable cut point is marked between two cabinets, and so is the cabinet where
- * the backup signal enters.
+ * cable cut point is marked between two cabinets, and a "B" badge marks the
+ * cabinet where the backup signal enters.
  *
  *   type: custom:novastar-screen-card
  *   entry_id: <optional, defaults to the first controller>
@@ -146,6 +146,12 @@ const TEXTS = {
 };
 
 const PURPLE = "#8e24aa";
+
+// The "circle-xmark" icon, Regular style, marks the cut point of the cable.
+// Font Awesome Free 7.3.1 by Fonticons, Inc. (https://fontawesome.com), Icons: CC BY 4.0
+// (https://fontawesome.com/license/free). Drawn on a 512 x 512 grid.
+const CIRCLE_XMARK =
+  "M256 48a208 208 0 1 1 0 416 208 208 0 1 1 0-416zm0 464a256 256 0 1 0 0-512 256 256 0 1 0 0 512zM167 167c-9.4 9.4-9.4 24.6 0 33.9l55 55-55 55c-9.4 9.4-9.4 24.6 0 33.9s24.6 9.4 33.9 0l55-55 55 55c9.4 9.4 24.6 9.4 33.9 0s9.4-24.6 0-33.9l-55-55 55-55c9.4-9.4 9.4-24.6 0-33.9s-24.6-9.4-33.9 0l-55 55-55-55c-9.4-9.4-24.6-9.4-33.9 0z";
 
 function pickLanguage(hass) {
   const home = document.querySelector("home-assistant");
@@ -348,11 +354,10 @@ class NovaStarScreenCard extends HTMLElement {
     for (const o of layout.outputs) {
       if (!o.rect) continue;
       const [x, y, w, h] = this._mirror(o.rect, W);
-      const cls = o.on_backup ? "out backup" : "out";
-      out += `<rect class="${cls}" x="${x}" y="${y}" width="${w}" height="${h}"/>`;
+      out += `<rect class="out" x="${x}" y="${y}" width="${w}" height="${h}"/>`;
     }
     // Where to look for the cable: the cut between two cabinets, and where the backup comes in.
-    const r = unit * 0.15;
+    const r = unit * 0.2;
     for (const o of layout.outputs) {
       for (const [first, last] of o.backup_runs || []) {
         const next = rectOf(o.output, first);
@@ -365,16 +370,17 @@ class NovaStarScreenCard extends HTMLElement {
             out += `<line class="cut" x1="${px}" y1="${py}" x2="${nx}" y2="${ny}" stroke-width="${unit * 0.05}"/>`;
             [cx, cy] = [(px + nx) / 2, (py + ny) / 2];
           }
-          const k = r * 0.5;
-          out += `<g class="mark"><circle cx="${cx}" cy="${cy}" r="${r}" fill="#fff" stroke="${PURPLE}" stroke-width="${unit * 0.04}"/>
-            <path d="M${cx - k} ${cy - k}L${cx + k} ${cy + k}M${cx + k} ${cy - k}L${cx - k} ${cy + k}" stroke="${PURPLE}" stroke-width="${unit * 0.06}" stroke-linecap="round"/></g>`;
+          const scale = (r * 2) / 512;
+          out += `<g class="mark"><circle cx="${cx}" cy="${cy}" r="${r * 0.9}" fill="#fff"/>
+            <path d="${CIRCLE_XMARK}" fill="${PURPLE}" transform="translate(${cx - r} ${cy - r}) scale(${scale})"/></g>`;
         }
         const entry = rectOf(o.output, last);
         if (entry) {
+          // A plain "B": the backup signal comes in at this cabinet. No arrow, because the
+          // real cable comes from outside the map and its direction can't be drawn.
           const [ex, ey] = [entry[0] + entry[2] - unit * 0.2, entry[1] + unit * 0.2];
-          const a = r * 0.55;
           out += `<g class="mark"><circle cx="${ex}" cy="${ey}" r="${r}" fill="${PURPLE}" stroke="#fff" stroke-width="${unit * 0.03}"/>
-            <path d="M${ex} ${ey - a}L${ex} ${ey + a * 0.7}M${ex - a * 0.6} ${ey + a * 0.1}L${ex} ${ey + a * 0.8}L${ex + a * 0.6} ${ey + a * 0.1}" stroke="#fff" stroke-width="${unit * 0.05}" stroke-linecap="round" stroke-linejoin="round" fill="none"/></g>`;
+            <text x="${ex}" y="${ey}" font-size="${r * 1.3}" fill="#fff" text-anchor="middle" dominant-baseline="central" font-weight="700" font-family="inherit">B</text></g>`;
         }
       }
     }
@@ -385,8 +391,8 @@ class NovaStarScreenCard extends HTMLElement {
     if (!layout.cards.some((c) => c.via_backup)) return "";
     return `<div class="legend">
       <span><i class="sw hatch"></i>${this._esc(this._t("leg_backup"))}</span>
-      <span><i class="sw cutmark">&times;</i>${this._esc(this._t("leg_cut"))}</span>
-      <span><i class="sw entrymark">&darr;</i>${this._esc(this._t("leg_entry"))}</span>
+      <span><svg class="icon" viewBox="0 0 512 512"><circle cx="256" cy="256" r="236" fill="#fff"/><path d="${CIRCLE_XMARK}" fill="${PURPLE}"/></svg>${this._esc(this._t("leg_cut"))}</span>
+      <span><i class="sw entrymark">B</i>${this._esc(this._t("leg_entry"))}</span>
     </div>`;
   }
 
@@ -457,7 +463,7 @@ class NovaStarScreenCard extends HTMLElement {
         .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
         .chip { border-radius: 12px; padding: 2px 10px; font-size: 0.85em; color: #fff; }
         .chip.ok { background: var(--ok); } .chip.warning { background: var(--warn); } .chip.error { background: var(--err); }
-        .chip.backup { background: ${PURPLE}; }
+        .chip.backup { background: #5f6368; }
         .map svg { width: 100%; height: auto; display: block; background: var(--secondary-background-color, #222); border-radius: 6px; }
         .map.stale { opacity: 0.45; }
         .cab { cursor: pointer; }
@@ -469,7 +475,6 @@ class NovaStarScreenCard extends HTMLElement {
         .cab text { fill: #fff; text-anchor: middle; dominant-baseline: middle; pointer-events: none; font-family: inherit; font-weight: 600; }
         .cab text.sub { font-weight: 400; opacity: 0.9; }
         .out { fill: none; stroke: var(--primary-text-color, #fff); stroke-opacity: 0.55; stroke-width: 4; stroke-dasharray: 18 10; pointer-events: none; }
-        .out.backup { stroke: ${PURPLE}; stroke-opacity: 1; stroke-width: 10; }
         .cut { stroke: #fff; stroke-dasharray: 10 8; stroke-linecap: round; pointer-events: none; opacity: 0.9; }
         .mark { pointer-events: none; }
         @keyframes blink { 50% { opacity: 0.45; } }
@@ -477,13 +482,12 @@ class NovaStarScreenCard extends HTMLElement {
         .legend span { display: inline-flex; align-items: center; gap: 6px; }
         .sw { display: inline-block; width: 16px; height: 16px; border-radius: 4px; box-sizing: border-box; font-style: normal; text-align: center; line-height: 14px; font-size: 13px; font-weight: 700; }
         .sw.hatch { background: repeating-linear-gradient(45deg, var(--ok) 0 3px, rgba(255,255,255,0.5) 3px 5px); border: 2px solid ${PURPLE}; }
-        .sw.cutmark { background: #fff; color: ${PURPLE}; border: 2px solid ${PURPLE}; border-radius: 50%; }
+        .legend .icon { width: 18px; height: 18px; flex: none; }
         .sw.entrymark { background: ${PURPLE}; color: #fff; border-radius: 50%; }
         .msg, .hint { color: var(--secondary-text-color); padding: 8px 0; font-size: 0.9em; }
         .details { margin-top: 10px; padding: 10px 12px; border-radius: 8px; border-left: 6px solid var(--ok);
                    background: var(--secondary-background-color, rgba(127,127,127,0.1)); line-height: 1.5; }
         .details.warning { border-color: var(--warn); } .details.error { border-color: var(--err); }
-        .details.viabackup { border-right: 6px solid ${PURPLE}; }
         .details .backup { margin-top: 4px; padding: 4px 8px; border-radius: 6px; background: rgba(142,36,170,0.15); }
         .details ul { margin: 4px 0 0; padding-left: 20px; }
         .dhead { display: flex; justify-content: space-between; align-items: center; }
