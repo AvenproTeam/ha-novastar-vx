@@ -26,6 +26,13 @@ def network_scan() -> AsyncMock:
         yield scan
 
 
+@pytest.fixture(autouse=True)
+def no_request_pause():
+    """The pause between requests makes tests slow; its own tests set it explicitly."""
+    with patch("custom_components.novastar_vx.DEFAULT_REQUEST_GAP", 0):
+        yield
+
+
 @pytest.fixture
 async def fake_controller(socket_enabled) -> AsyncGenerator[FakeController]:
     """A fake controller listening on localhost."""

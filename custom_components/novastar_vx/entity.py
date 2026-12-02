@@ -135,6 +135,8 @@ def control_allowed(hass: HomeAssistant, entry: NovaConfigEntry, platform: Platf
     registry = er.async_get(hass)
     retired = {f"{entry.entry_id}_{key}" for key in RETIRED_CONTROL_KEYS}
     for entity in er.async_entries_for_config_entry(registry, entry.entry_id):
+        if entity.unique_id == f"{entry.entry_id}_pause_monitoring":
+            continue  # pausing the integration doesn't write to the controller
         if entity.domain == platform and (not allowed or entity.unique_id in retired):
             registry.async_remove(entity.entity_id)
     return allowed

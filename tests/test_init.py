@@ -156,6 +156,7 @@ async def test_cards_beyond_the_saved_layout_are_reported(
         {
             "scan_interval": 30,
             "control_interval": 5,
+            "request_gap": 0,
             "temperature_limit": 70,
             "card_entities": True,
             "allow_control": False,

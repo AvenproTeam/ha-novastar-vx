@@ -47,14 +47,16 @@
         "data": {
           "scan_interval": "Update interval (seconds)",
           "control_interval": "Quick refresh (seconds)",
+          "request_gap": "Pause between requests (ms)",
           "temperature_limit": "Card temperature alarm (°C)",
           "card_entities": "Create entities for every card",
           "allow_control": "Create control entities",
           "rescan": "Scan the outputs again"
         },
         "data_description": {
-          "scan_interval": "How often the controller is read. 30 s suits most screens; very large walls may prefer 60 s.",
-          "control_interval": "How often the controls and resolutions are read (display mode, brightness, inputs, layers, resolutions). Changes made in V-Can or on the front panel show up this fast. The full update above still reads every card.",
+          "scan_interval": "How often every card is read. 60 s is what NovaLCT does by default; very large walls may prefer more.",
+          "control_interval": "How often the controls and resolutions are read (display mode, brightness, inputs, layers, resolutions, light sensor). Changes made in V-Can or on the front panel show up this fast. The full update above still reads every card.",
+          "request_gap": "Least time between two requests to the controller. NovaLCT also pauses between the reads of each card; without a pause the integration sends a full update as one burst. 100 ms suits most screens; 0 turns the pause off.",
           "temperature_limit": "A card at or above this temperature is reported as a problem. It turns yellow 10 °C earlier.",
           "card_entities": "Turn off on very large screens to keep only the summary entities per output.",
           "allow_control": "Adds a display mode selector, freeze, black out, brightness, the fade-to-black time and the input of each layer. Off by default: while it is off, nothing is ever written to the controller. Tested on a real VX1000.",
@@ -117,6 +119,18 @@
       },
       "monitor_resolution": {
         "name": "Monitor output resolution"
+      },
+      "requests_per_minute": {
+        "name": "Requests per minute"
+      },
+      "response_time": {
+        "name": "Response time"
+      },
+      "refused_requests": {
+        "name": "Refused requests (last hour)"
+      },
+      "ambient_light": {
+        "name": "Ambient light"
       }
     },
     "select": {
@@ -158,6 +172,9 @@
       },
       "black": {
         "name": "Black out"
+      },
+      "pause_monitoring": {
+        "name": "Pause monitoring"
       }
     },
     "number": {

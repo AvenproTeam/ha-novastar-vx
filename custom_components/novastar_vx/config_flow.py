@@ -20,6 +20,7 @@ from .const import (
     CONF_CARD_ENTITIES,
     CONF_CONTROL_INTERVAL,
     CONF_LAYOUT,
+    CONF_REQUEST_GAP,
     CONF_RESCAN,
     CONF_SCAN_INTERVAL,
     CONF_TEMP_LIMIT,
@@ -27,11 +28,14 @@ from .const import (
     DEFAULT_CARD_ENTITIES,
     DEFAULT_CONTROL_INTERVAL,
     DEFAULT_PORT,
+    DEFAULT_REQUEST_GAP,
     DEFAULT_SCAN_INTERVAL,
     DEFAULT_TEMP_LIMIT,
     DOMAIN,
     MAX_CONTROL_INTERVAL,
+    MAX_REQUEST_GAP,
     MIN_CONTROL_INTERVAL,
+    MIN_REQUEST_GAP,
 )
 from .coordinator import NovaConfigEntry
 from .discovery import DiscoveredController, async_scan
@@ -76,6 +80,7 @@ class NovaConfigFlow(ConfigFlow, domain=DOMAIN):
     """Handle adding a controller."""
 
     VERSION = 1
+    MINOR_VERSION = 2
 
     def __init__(self) -> None:
         self._found: list[DiscoveredController] | None = None
@@ -99,9 +104,10 @@ class NovaConfigFlow(ConfigFlow, domain=DOMAIN):
         errors: dict[str, str] = {}
         if self._found is None:
             configured = self._async_current_ids()
+            hosts = {unique_id.split(":")[0] for unique_id in configured if unique_id}
             self._found = [
                 item
-                for item in await async_scan(self.hass)
+                for item in await async_scan(self.hass, skip=hosts)
                 if f"{item.host}:{DEFAULT_PORT}" not in configured
             ]
         if user_input is not None:
@@ -218,6 +224,9 @@ class NovaOptionsFlow(OptionsFlow):
                     CONF_CONTROL_INTERVAL,
                     default=opts.get(CONF_CONTROL_INTERVAL, DEFAULT_CONTROL_INTERVAL),
                 ): vol.All(int, vol.Range(min=MIN_CONTROL_INTERVAL, max=MAX_CONTROL_INTERVAL)),
+                vol.Required(
+                    CONF_REQUEST_GAP, default=opts.get(CONF_REQUEST_GAP, DEFAULT_REQUEST_GAP)
+                ): vol.All(int, vol.Range(min=MIN_REQUEST_GAP, max=MAX_REQUEST_GAP)),
                 vol.Required(
                     CONF_TEMP_LIMIT, default=opts.get(CONF_TEMP_LIMIT, DEFAULT_TEMP_LIMIT)
                 ): vol.All(int, vol.Range(min=20, max=100)),

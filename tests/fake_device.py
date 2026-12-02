@@ -12,6 +12,7 @@ from custom_components.novastar_vx.protocol import (
     ADDR_SCANNER_SIZE,
     ADDR_SENDER_BACKUP_TABLE,
     ADDR_SENDER_CARD_POSITION,
+    ADDR_SENDER_LUX,
     ADDR_SENDER_PORT_AREA,
     ADDR_SENDER_REDUNDANT_STATE,
     ADDR_VIDEO_DISPLAY_MODE,
@@ -62,6 +63,7 @@ class FakeController:
             for sig in (0x61, 0x62, 0x69, 0x6A)
         )
         self.output_resolution = bytes(3) + struct.pack("<HHH", 2048, 1152, 6000)
+        self.lux = b"\x08\x80"  # a valid reading of 16 lux, as the real VX1000 gave
         self.monitor_resolution = bytes(1) + struct.pack("<HHH", 1920, 1080, 6000)
         self.windows = bytearray(16 + 3 * 48)
         self.windows[0] = 3
@@ -101,6 +103,7 @@ class FakeController:
                 ADDR_MODEL_ID: b"\x0c\x62",
                 ADDR_SENDER_BACKUP_TABLE: BACKUP_TABLE,
                 ADDR_SENDER_REDUNDANT_STATE: self.redundant_state,
+                ADDR_SENDER_LUX: self.lux,
                 **self.control,
             }.get(addr)
         if port in (2, 3):  # a backup output answers only for the cards behind a break

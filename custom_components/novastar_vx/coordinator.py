@@ -55,6 +55,9 @@ class NovaCoordinator(DataUpdateCoordinator[ControllerStatus]):
         self._geometry_read: float | None = None  # when the layout was last requested
         self._fast_lock = asyncio.Lock()
         self._geometry_task: asyncio.Task[None] | None = None
+        # While paused the integration sends nothing to the controller, so NovaLCT (for example
+        # while calibrating) has it to itself. Not saved: it is off again after a restart.
+        self.paused = False
         self.cards_beyond_layout: dict[int, int] = {}  # output -> cards the layout misses
         self._beyond_before: dict[int, int] = {}  # what the previous check found
         self._last_control = 0.0  # when the last control command finished
@@ -92,10 +95,14 @@ class NovaCoordinator(DataUpdateCoordinator[ControllerStatus]):
         elsewhere, in V-Can or on the front panel, show up within seconds.
         """
         data = self.data
-        if data is None or self._fast_lock.locked():
+        if data is None or self.paused or self._fast_lock.locked():
             return
         if not (
-            data.control or data.input_signals or data.output_resolution or data.monitor_resolution
+            data.control
+            or data.input_signals
+            or data.output_resolution
+            or data.monitor_resolution
+            or data.illuminance
         ):
             return  # a controller without these registers has nothing to refresh
         async with self._fast_lock:
@@ -104,6 +111,7 @@ class NovaCoordinator(DataUpdateCoordinator[ControllerStatus]):
                 inputs = await self.client.read_input_signals()
                 output = await self.client.read_output_resolution()
                 monitor = await self.client.read_monitor_resolution()
+                illuminance = await self.client.read_illuminance()
                 control = (
                     await self.client.read_control(self.layout, inputs)
                     if self.allow_control
@@ -119,6 +127,7 @@ class NovaCoordinator(DataUpdateCoordinator[ControllerStatus]):
                 current.input_signals == inputs
                 and current.output_resolution == output
                 and current.monitor_resolution == monitor
+                and current.illuminance == illuminance
                 and current.control == control
             ):
                 return  # nothing changed: don't make every entity write its state again
@@ -128,6 +137,7 @@ class NovaCoordinator(DataUpdateCoordinator[ControllerStatus]):
                 input_signals=inputs,
                 output_resolution=output,
                 monitor_resolution=monitor,
+                illuminance=illuminance,
                 control=control,
             )
             self.async_update_listeners()
@@ -139,7 +149,7 @@ class NovaCoordinator(DataUpdateCoordinator[ControllerStatus]):
         inside the update would keep Home Assistant waiting when it starts, and make an
         update in every ten minutes much longer than the rest.
         """
-        if self._geometry_task is not None and not self._geometry_task.done():
+        if self.paused or (self._geometry_task is not None and not self._geometry_task.done()):
             return
         self._geometry_read = time.monotonic()
         self._geometry_task = self.config_entry.async_create_background_task(
@@ -147,6 +157,8 @@ class NovaCoordinator(DataUpdateCoordinator[ControllerStatus]):
         )
 
     async def _async_read_geometry(self) -> None:
+        if self.paused:
+            return  # paused after this was scheduled: send nothing
         try:
             self.geometry = await self.client.read_geometry(self.layout)
             self.cards_beyond_layout = await self.client.read_cards_beyond_layout(self.layout)
@@ -208,7 +220,16 @@ class NovaCoordinator(DataUpdateCoordinator[ControllerStatus]):
             },
         )
 
+    async def async_set_paused(self, paused: bool) -> None:
+        """Stop or resume every request to the controller."""
+        self.paused = paused
+        if not paused:
+            await self.async_request_refresh()
+        self.async_update_listeners()
+
     async def _async_update_data(self) -> ControllerStatus:
+        if self.paused and self.data is not None:
+            return self.data
         try:
             status = await self.client.poll(self.layout, control=self.allow_control)
             # None means never: time.monotonic() can be small on a host that just started.

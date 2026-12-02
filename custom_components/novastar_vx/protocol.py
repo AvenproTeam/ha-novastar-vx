@@ -21,7 +21,8 @@ from __future__ import annotations
 
 import asyncio
 import struct
-from collections import Counter
+import time
+from collections import Counter, deque
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field, replace
 
@@ -81,6 +82,12 @@ FTB_MAX = 2.0
 DISCOVERY_PORT = 3800
 DISCOVERY_REQUEST = b"rqProMI:"
 DISCOVERY_REPLY = b"rpProMI:"
+
+# The ambient light sensor plugged into the VX1000 is read from the sender (device type 0) with a
+# plain read. NovaLCT's ReadSenderBrightnessLux does exactly this: the top bit of the second byte
+# says the reading is valid, and the lux value is that byte (without the top bit) and the first
+# byte, times two.
+ADDR_SENDER_LUX = 0x0200_000F
 
 CARD_RETRIES_PER_POLL = 4  # second tries for unanswered cards, per poll
 MAX_PORTS = 16
@@ -294,6 +301,7 @@ class ControllerStatus:
     backup_port_responding: dict[int, bool] = field(default_factory=dict)
     cards_on_backup: dict[int, int] = field(default_factory=dict)  # main output -> cards
     cards: dict[tuple[int, int], CardStatus] = field(default_factory=dict)
+    illuminance: Illuminance | None = None  # None if the controller has no such register
     module_flag_baseline: int | None = None  # what most cards report; see decode_baseline
     input_signals: list[InputSignal] = field(default_factory=list)  # empty if unsupported
     output_resolution: OutputResolution | None = None  # the LED screen
@@ -319,6 +327,32 @@ def decode_monitor(port: int, index: int, data: bytes) -> CardStatus:
         module_status=bytes(data[11:27]),
         raw=bytes(data),
     )
+
+
+@dataclass(frozen=True)
+class Illuminance:
+    """The reading of the light sensor of the controller."""
+
+    valid: bool  # False while no sensor is connected or it gives no reading
+    lux: int | None = None
+
+
+def decode_illuminance(data: bytes) -> Illuminance | None:
+    """Decode the 2-byte light sensor register, or None if it isn't 2 bytes."""
+    if len(data) < 2:
+        return None
+    if data[1] >> 7 != 1:
+        return Illuminance(valid=False)
+    return Illuminance(valid=True, lux=(((data[1] & 0x7F) << 8) + data[0]) * 2)
+
+
+@dataclass(frozen=True)
+class RequestStats:
+    """How much the integration is asking the controller."""
+
+    per_minute: int  # requests sent in the last 60 seconds
+    average_ms: float | None  # average time to get an answer, same window
+    refused_last_hour: int  # requests the controller refused or did not answer
 
 
 def module_flag_baseline(cards: Iterable[CardStatus]) -> int | None:
@@ -359,10 +393,19 @@ def decode_redundancy(data: bytes) -> list[tuple[int, int]]:
 class NovaClient:
     """Minimal async client. Sends one request at a time."""
 
-    def __init__(self, host: str, port: int = 5200, timeout: float = 1.5) -> None:
+    def __init__(
+        self, host: str, port: int = 5200, timeout: float = 1.5, min_gap: float = 0.0
+    ) -> None:
         self.host = host
         self.port = port
         self.timeout = timeout
+        # Least time between the end of a request and the start of the next one. NovaLCT
+        # pauses between the reads of a card; without a gap the integration would send a
+        # full update as one burst, keeping the controller busy while others wait.
+        self.min_gap = min_gap
+        self._last_end = 0.0
+        self._recent: deque[tuple[float, float]] = deque()  # (finished, seconds), last minute
+        self._refused: deque[float] = deque()  # when requests were refused, last hour
         self._reader: asyncio.StreamReader | None = None
         self._writer: asyncio.StreamWriter | None = None
         self._serial = 0
@@ -412,20 +455,47 @@ class NovaClient:
         async with self._lock:
             await self.connect()
             assert self._writer is not None
+            if self.min_gap and (wait := self._last_end + self.min_gap - time.monotonic()) > 0:
+                await asyncio.sleep(wait)
             self._serial = (self._serial + 1) & 0xFF
             serial = self._serial
+            started = time.monotonic()
+            frame: bytes | None = None
             try:
                 self._writer.write(build(serial))
                 await self._writer.drain()
                 while True:
-                    frame = await asyncio.wait_for(self._read_frame(), self.timeout)
-                    if frame[3] == serial:
-                        return frame  # anything else is a late reply to an earlier request
+                    reply = await asyncio.wait_for(self._read_frame(), self.timeout)
+                    if reply[3] == serial:
+                        frame = reply  # anything else is a late reply to an earlier request
+                        return frame
             except TimeoutError:
                 return None
             except (OSError, asyncio.IncompleteReadError) as err:
                 await self.close()
                 raise NovaError(f"Connection lost: {err}") from err
+            finally:
+                self._last_end = time.monotonic()
+                self._record(started, ok=frame is not None and frame[2] == 0)
+
+    def _record(self, started: float, *, ok: bool) -> None:
+        now = time.monotonic()
+        self._recent.append((now, now - started))
+        if not ok:
+            self._refused.append(now)
+
+    @property
+    def stats(self) -> RequestStats:
+        """The request counters of the last minute and the last hour."""
+        now = time.monotonic()
+        while self._recent and now - self._recent[0][0] > 60:
+            self._recent.popleft()
+        while self._refused and now - self._refused[0] > 3600:
+            self._refused.popleft()
+        count = len(self._recent)
+        average = sum(seconds for _, seconds in self._recent) / count * 1000 if count else None
+        rounded = round(average, 1) if average is not None else None
+        return RequestStats(count, rounded, len(self._refused))
 
     async def read(
         self, devtype: int, port: int, card: int, addr: int, length: int
@@ -535,6 +605,11 @@ class NovaClient:
         """Read the monitor output resolution, or None if the controller has none."""
         data = await self.read(DEV_SENDER, 0, 0, ADDR_VIDEO_MONITOR, 7)
         return decode_monitor_resolution(data) if data else None
+
+    async def read_illuminance(self) -> Illuminance | None:
+        """Read the light sensor of the controller (None if it has no such register)."""
+        data = await self.read(DEV_SENDER, 0, 0, ADDR_SENDER_LUX, 2)
+        return decode_illuminance(data) if data else None
 
     async def read_output_resolution(self) -> OutputResolution | None:
         """Read the output resolution, or None if the controller has no such register."""
@@ -740,6 +815,7 @@ class NovaClient:
         status.input_signals = await self.read_input_signals()
         status.output_resolution = await self.read_output_resolution()
         status.monitor_resolution = await self.read_monitor_resolution()
+        status.illuminance = await self.read_illuminance()
         if control:
             status.control = await self.read_control(layout, status.input_signals)
         return status

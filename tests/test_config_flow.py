@@ -10,6 +10,7 @@ from custom_components.novastar_vx.const import (
     CONF_CARD_ENTITIES,
     CONF_CONTROL_INTERVAL,
     CONF_LAYOUT,
+    CONF_REQUEST_GAP,
     CONF_RESCAN,
     CONF_SCAN_INTERVAL,
     CONF_TEMP_LIMIT,
@@ -67,6 +68,7 @@ async def test_options_and_rescan(hass: HomeAssistant, fake_controller: FakeCont
         {
             CONF_SCAN_INTERVAL: 60,
             CONF_CONTROL_INTERVAL: 10,
+            CONF_REQUEST_GAP: 0,
             CONF_TEMP_LIMIT: 55,
             CONF_CARD_ENTITIES: True,
             CONF_ALLOW_CONTROL: False,
@@ -78,6 +80,7 @@ async def test_options_and_rescan(hass: HomeAssistant, fake_controller: FakeCont
     assert entry.options == {
         CONF_SCAN_INTERVAL: 60,
         CONF_CONTROL_INTERVAL: 10,
+        CONF_REQUEST_GAP: 0,
         CONF_TEMP_LIMIT: 55,
         CONF_CARD_ENTITIES: True,
         CONF_ALLOW_CONTROL: False,
@@ -98,6 +101,7 @@ async def test_allow_control_option(hass: HomeAssistant, fake_controller: FakeCo
         {
             CONF_SCAN_INTERVAL: 30,
             CONF_CONTROL_INTERVAL: 5,
+            CONF_REQUEST_GAP: 0,
             CONF_TEMP_LIMIT: 70,
             CONF_CARD_ENTITIES: True,
             CONF_ALLOW_CONTROL: True,

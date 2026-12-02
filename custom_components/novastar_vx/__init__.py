@@ -21,11 +21,17 @@ from homeassistant.loader import async_get_integration
 from . import websocket
 from .const import (
     CONF_CONTROL_INTERVAL,
+    CONF_REQUEST_GAP,
+    CONF_SCAN_INTERVAL,
     DEFAULT_CONTROL_INTERVAL,
     DEFAULT_PORT,
+    DEFAULT_REQUEST_GAP,
+    DEFAULT_SCAN_INTERVAL,
     DOMAIN,
     MAX_CONTROL_INTERVAL,
     MIN_CONTROL_INTERVAL,
+    OLD_DEFAULT_CONTROL_INTERVAL,
+    OLD_DEFAULT_SCAN_INTERVAL,
 )
 from .coordinator import NovaConfigEntry, NovaCoordinator
 from .discovery import async_scan
@@ -60,7 +66,8 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 async def _async_find_new_controllers(hass: HomeAssistant) -> None:
     """Offer every controller on the network that isn't added yet."""
     configured = {entry.unique_id for entry in hass.config_entries.async_entries(DOMAIN)}
-    for item in await async_scan(hass):
+    hosts = {unique_id.split(":")[0] for unique_id in configured if unique_id}
+    for item in await async_scan(hass, skip=hosts):
         if f"{item.host}:{DEFAULT_PORT}" in configured:
             continue
         discovery_flow.async_create_flow(
@@ -73,7 +80,8 @@ async def _async_find_new_controllers(hass: HomeAssistant) -> None:
 
 async def async_setup_entry(hass: HomeAssistant, entry: NovaConfigEntry) -> bool:
     """Set up a controller from a config entry."""
-    client = NovaClient(entry.data[CONF_HOST], entry.data[CONF_PORT])
+    gap = entry.options.get(CONF_REQUEST_GAP, DEFAULT_REQUEST_GAP) / 1000
+    client = NovaClient(entry.data[CONF_HOST], entry.data[CONF_PORT], min_gap=gap)
     coordinator = NovaCoordinator(hass, entry, client)
     try:
         await coordinator.async_config_entry_first_refresh()
@@ -107,6 +115,18 @@ async def async_setup_entry(hass: HomeAssistant, entry: NovaConfigEntry) -> bool
 
         entry.async_on_unload(_release)
     entry.async_on_unload(entry.add_update_listener(_async_reload))
+    return True
+
+
+async def async_migrate_entry(hass: HomeAssistant, entry: NovaConfigEntry) -> bool:
+    """Move entries that still use the old, busier default intervals to the new ones."""
+    if entry.minor_version < 2:
+        options = dict(entry.options)
+        if options.get(CONF_SCAN_INTERVAL) == OLD_DEFAULT_SCAN_INTERVAL:
+            options[CONF_SCAN_INTERVAL] = DEFAULT_SCAN_INTERVAL
+        if options.get(CONF_CONTROL_INTERVAL) == OLD_DEFAULT_CONTROL_INTERVAL:
+            options[CONF_CONTROL_INTERVAL] = DEFAULT_CONTROL_INTERVAL
+        hass.config_entries.async_update_entry(entry, options=options, minor_version=2)
     return True
 
 

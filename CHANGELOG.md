@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.6.0 – 2026-12-02
+
+Gentler on the controller. Reading NovaLCT's own code showed that it reads its monitoring data every 60 s and pauses between the reads of each card, while the integration sent about 155 requests in one burst every 30 s plus a quick refresh every 5 s. A controller that is also being calibrated in NovaLCT answers slowly under that.
+
+- **Changed:** a **pause between requests** (default 100 ms, option "Pause between requests") so a full update is no longer one burst.
+- **Changed:** the full update runs every **60 s** by default (was 30 s) and the quick refresh every **15 s** (was 5 s). Entries still on the old defaults are moved to the new ones; values someone chose are kept.
+- **New:** the **Pause monitoring** switch: while on, the integration sends nothing to the controller, for working with NovaLCT. It is off again after a restart.
+- **New:** diagnostic sensors **Requests per minute**, **Response time** and **Refused requests (last hour)**, to see whether the load matches any problem.
+- **New:** the **Ambient light** sensor (lx), the reading of the light sensor plugged into the controller. NovaLCT reads it with a plain read of register `0x0200000F` of the sender; the value is valid when the top bit of the second byte is set, and is that byte (without the top bit) and the first byte, times two. Read only.
+- **Changed:** scanning for other controllers no longer opens a connection to a controller that is already added.
+
 ## 1.5.1 – 2026-11-29
 
 - The screen map card is calmer: the purple outline around a whole output is gone (the hatched cabinets are enough), the chips of outputs on backup are grey, and the cabinet where the backup signal enters is marked with a "B" badge instead of an arrow, since the direction of the cable can't be drawn from inside the map. The cable cut marker is now the *circle-xmark* icon (Regular style) from Font Awesome Free (CC BY 4.0), also in the legend.

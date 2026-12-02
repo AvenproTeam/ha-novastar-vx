@@ -47,14 +47,16 @@
         "data": {
           "scan_interval": "Interval d'actualització (segons)",
           "control_interval": "Refresc ràpid (segons)",
+          "request_gap": "Pausa entre peticions (ms)",
           "temperature_limit": "Alarma de temperatura de targeta (°C)",
           "card_entities": "Crea entitats per a cada targeta",
           "allow_control": "Crea entitats de control",
           "rescan": "Torna a buscar a les sortides"
         },
         "data_description": {
-          "scan_interval": "Cada quant es consulta el controlador. 30 s va bé en gairebé totes les pantalles; les molt grans poden preferir 60 s.",
-          "control_interval": "Cada quant es llegeixen els controls i les resolucions (mode d'imatge, brillantor, entrades, capes, resolucions). Els canvis fets a V-Can o al panell frontal apareixen amb aquest retard. L'actualització completa de dalt continua llegint totes les targetes.",
+          "scan_interval": "Cada quant es llegeix cada targeta. 60 s és el que fa NovaLCT per defecte; les pantalles molt grans poden preferir més.",
+          "control_interval": "Cada quant es llegeixen els controls i les resolucions (mode d'imatge, brillantor, entrades, capes, resolucions, sensor de llum). Els canvis fets a V-Can o al panell frontal apareixen amb aquest retard. L'actualització completa de dalt continua llegint totes les targetes.",
+          "request_gap": "Temps mínim entre dues peticions al controlador. NovaLCT també fa una pausa entre les lectures de cada targeta; sense pausa, la integració envia una actualització completa de cop. 100 ms va bé en la majoria de pantalles; 0 desactiva la pausa.",
           "temperature_limit": "Una targeta amb aquesta temperatura o més es marca com a problema. Es posa en groc 10 °C abans.",
           "card_entities": "Desactiva-ho en pantalles molt grans per deixar només les entitats de resum per sortida.",
           "allow_control": "Afegeix selector de mode d'imatge, congelar, passar a negre, brillantor, durada del fosa a negre i l'entrada de cada capa. Desactivat per defecte: mentre ho estigui, mai s'escriu res al controlador. Provat en una VX1000 real.",
@@ -117,6 +119,18 @@
       },
       "monitor_resolution": {
         "name": "Resolució de la sortida de monitor"
+      },
+      "requests_per_minute": {
+        "name": "Peticions per minut"
+      },
+      "response_time": {
+        "name": "Temps de resposta"
+      },
+      "refused_requests": {
+        "name": "Peticions rebutjades (darrera hora)"
+      },
+      "ambient_light": {
+        "name": "Llum ambient"
       }
     },
     "select": {
@@ -158,6 +172,9 @@
       },
       "black": {
         "name": "Passar a negre"
+      },
+      "pause_monitoring": {
+        "name": "Pausa la monitorització"
       }
     },
     "number": {

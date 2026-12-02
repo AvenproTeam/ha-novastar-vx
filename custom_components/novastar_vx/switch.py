@@ -10,7 +10,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .coordinator import NovaConfigEntry, NovaCoordinator
-from .entity import NovaControlEntity, control_allowed
+from .entity import NovaControlEntity, NovaEntity, control_allowed, controller_device
 from .protocol import DISPLAY_MODES
 
 
@@ -19,16 +19,12 @@ async def async_setup_entry(
     entry: NovaConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
-    """Set up the control switches (only when control is allowed)."""
-    if not control_allowed(hass, entry, Platform.SWITCH):
-        return
+    """Set up the pause switch, and the control switches when control is allowed."""
     coord = entry.runtime_data
-    async_add_entities(
-        [
-            DisplayModeSwitch(coord, "freeze"),
-            DisplayModeSwitch(coord, "black"),
-        ]
-    )
+    entities: list[SwitchEntity] = [PauseMonitoring(coord)]
+    if control_allowed(hass, entry, Platform.SWITCH):
+        entities += [DisplayModeSwitch(coord, "freeze"), DisplayModeSwitch(coord, "black")]
+    async_add_entities(entities)
 
 
 class DisplayModeSwitch(NovaControlEntity, SwitchEntity):
@@ -62,3 +58,29 @@ class DisplayModeSwitch(NovaControlEntity, SwitchEntity):
             lambda: self.coordinator.client.set_display_mode(mode),
             display_mode=DISPLAY_MODES[mode],
         )
+
+
+class PauseMonitoring(NovaEntity, SwitchEntity):
+    """While on, the integration sends no request to the controller.
+
+    Turn it on before working with NovaLCT (calibration, for example), so the controller
+    only talks to NovaLCT. It is off again after a restart.
+    """
+
+    _attr_translation_key = "pause_monitoring"
+    _attr_icon = "mdi:pause-circle-outline"
+
+    def __init__(self, coord: NovaCoordinator) -> None:
+        super().__init__(coord)
+        self._attr_unique_id = f"{coord.config_entry.entry_id}_pause_monitoring"
+        self._attr_device_info = controller_device(coord)
+
+    @property
+    def is_on(self) -> bool:
+        return self.coordinator.paused
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        await self.coordinator.async_set_paused(True)
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        await self.coordinator.async_set_paused(False)

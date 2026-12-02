@@ -85,7 +85,7 @@ You get one device for the controller and one device per Ethernet output.
 
 | Where | What |
 | --- | --- |
-| **Configure** on the integration entry | Update interval (10–3600 s, default 30 s). Quick refresh (2–60 s, default 5 s): how often the controls and resolutions are read. Card temperature alarm (default 70 °C). Whether to create entities for every card. **Allow control**: creates the [control entities](#control) (off by default). **Scan the outputs again**: use after adding, removing or re-cabling cabinets (cards that answer beyond the expected layout are also added by themselves, see [What "running on backup" means](#what-running-on-backup-means)). |
+| **Configure** on the integration entry | Update interval (10–3600 s, default 60 s, what NovaLCT does). Quick refresh (2–60 s, default 15 s): how often the controls, resolutions and light sensor are read. Pause between requests (0–1000 ms, default 100 ms). Card temperature alarm (default 70 °C). Whether to create entities for every card. **Allow control**: creates the [control entities](#control) (off by default). **Scan the outputs again**: use after adding, removing or re-cabling cabinets (cards that answer beyond the expected layout are also added by themselves, see [What "running on backup" means](#what-running-on-backup-means)). |
 | **Reconfigure** on the integration entry | Change the controller's address. The outputs are scanned again. |
 
 ## Entities
@@ -103,6 +103,9 @@ You get one device for the controller and one device per Ethernet output.
 | Monitor output resolution | Sensor | The resolution of the controller's monitor (HDMI) output, for example `1920x1080`. Same attributes as the output resolution. |
 | Input *name* resolution | Sensor (one per input) | The resolution of the signal on that input, for example `1920x1080`. It is unknown while the input has no signal; the attribute `signal` says which. Other attributes: `width`, `height`, `refresh_rate`. |
 | Connection | Binary sensor (diagnostic) | Whether the last poll reached the controller. |
+| Pause monitoring | Switch | While on, the integration sends **nothing** to the controller. Turn it on before working with NovaLCT (calibration, for example) so the controller only talks to NovaLCT. It is off again after a restart. It does not need control to be turned on. |
+| Ambient light | Sensor (lx) | The reading of the light sensor plugged into the controller (the VX1000 Pro has a port for it). Unknown while there is no reading. Read only. |
+| Requests per minute, Response time, Refused requests (last hour) | Sensors (diagnostic) | How much the integration asks the controller and how it answers, to compare with any problem on the screen. Refused includes cards that don't answer on their main output because of a cable break. |
 
 ### Output device (one per Ethernet output)
 
@@ -165,7 +168,7 @@ Control is **off by default**, so a freshly updated installation still never wri
 
 Freeze and black act on the PGM output, the same as the Freeze and Black buttons in V-Can.
 
-Each entity shows the value read back from the controller, so changes made from the front panel, V-Can or NovaLCT show up too. A light **quick refresh** reads just the controls and resolutions every 5 seconds (see the options), without waiting for the full update that reads every card. After you send a command the entity updates at once, and the next poll corrects it if the controller didn't apply it. The **raw** attribute of the display mode shows the register value (3 normal, 4 frozen, 5 black), which helps when checking another model.
+Each entity shows the value read back from the controller, so changes made from the front panel, V-Can or NovaLCT show up too. A light **quick refresh** reads just the controls, resolutions and light sensor every 15 seconds (see the options), without waiting for the full update that reads every card. After you send a command the entity updates at once, and the next poll corrects it if the controller didn't apply it. The **raw** attribute of the display mode shows the register value (3 normal, 4 frozen, 5 black), which helps when checking another model.
 
 ```yaml
 action: select.select_option
@@ -195,7 +198,15 @@ NovaStar controllers have no official public API. NovaLCT talks to them over TCP
 - every 10 minutes, the screen layout (where each output and cabinet sits),
 - with control allowed, the display mode, brightness and fade-to-black time registers, the input table and the layers.
 
-A full poll of 144 cards takes about 4 seconds, so the default 30 s interval is comfortable. Very large walls may want 60 s. The quick refresh is about ten small requests, so it adds little load.
+### How much it asks the controller
+
+The controller answers one request at a time, and each card read is passed on to the cabinets. So the integration paces itself, as NovaLCT does:
+
+- the full update (every card, about 155 requests on a 144-card screen) runs every **60 s**, the same as NovaLCT's monitoring;
+- between two requests there is a **pause of 100 ms** (set it in the options), so the controller is never kept busy by one long burst while NovaLCT waits;
+- the quick refresh is about ten small requests every 15 s.
+
+That is around 3 requests per second on average. The three diagnostic sensors show the real figures. **Before calibrating or doing other heavy work in NovaLCT, turn on *Pause monitoring*** (or disable the integration): the controller then only talks to NovaLCT. A calibration that is slow to answer while the integration is polling is the first thing to rule out.
 
 ### What "running on backup" means
 

@@ -5,7 +5,13 @@ from __future__ import annotations
 from typing import Any
 
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity, SensorStateClass
-from homeassistant.const import UnitOfElectricPotential, UnitOfTemperature
+from homeassistant.const import (
+    LIGHT_LUX,
+    EntityCategory,
+    UnitOfElectricPotential,
+    UnitOfTemperature,
+    UnitOfTime,
+)
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
@@ -51,6 +57,9 @@ async def async_setup_entry(
         if data.monitor_resolution is not None:
             entities.append(OutputResolution(coord, "monitor_resolution"))
         entities.extend(InputResolution(coord, item.signal) for item in data.input_signals)
+        if data.illuminance is not None:
+            entities.append(AmbientLight(coord))
+    entities.extend(RequestStat(coord, kind) for kind in REQUEST_STATS)
     async_add_entities(entities)
 
 
@@ -154,6 +163,60 @@ class CardValue(NovaEntity, SensorEntity):
         if card is None or not card.online:
             return None
         return card.temperature if self.kind == "temperature" else card.voltage
+
+
+REQUEST_STATS = ("requests_per_minute", "response_time", "refused_requests")
+
+
+class RequestStat(NovaEntity, SensorEntity):
+    """How much the integration is asking the controller, to compare with its problems."""
+
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_state_class = SensorStateClass.MEASUREMENT
+
+    def __init__(self, coord: NovaCoordinator, kind: str) -> None:
+        super().__init__(coord)
+        self.kind = kind
+        self._attr_translation_key = kind
+        self._attr_unique_id = f"{coord.config_entry.entry_id}_{kind}"
+        self._attr_device_info = controller_device(coord)
+        if kind == "response_time":
+            self._attr_device_class = SensorDeviceClass.DURATION
+            self._attr_native_unit_of_measurement = UnitOfTime.MILLISECONDS
+            self._attr_suggested_display_precision = 0
+
+    @property
+    def native_value(self) -> float | int | None:
+        stats = self.coordinator.client.stats
+        return {
+            "requests_per_minute": stats.per_minute,
+            "response_time": stats.average_ms,
+            "refused_requests": stats.refused_last_hour,
+        }[self.kind]
+
+
+class AmbientLight(NovaEntity, SensorEntity):
+    """The light sensor connected to the controller, in lux."""
+
+    _attr_translation_key = "ambient_light"
+    _attr_device_class = SensorDeviceClass.ILLUMINANCE
+    _attr_native_unit_of_measurement = LIGHT_LUX
+    _attr_state_class = SensorStateClass.MEASUREMENT
+
+    def __init__(self, coord: NovaCoordinator) -> None:
+        super().__init__(coord)
+        self._attr_unique_id = f"{coord.config_entry.entry_id}_ambient_light"
+        self._attr_device_info = controller_device(coord)
+
+    @property
+    def native_value(self) -> int | None:
+        reading = self.coordinator.data.illuminance
+        return reading.lux if reading and reading.valid else None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        reading = self.coordinator.data.illuminance
+        return {"valid": bool(reading and reading.valid)}
 
 
 def _format(width: int, height: int) -> str:
