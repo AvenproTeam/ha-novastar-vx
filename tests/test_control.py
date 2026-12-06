@@ -7,9 +7,11 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 
 from custom_components.novastar_vx.const import CONF_ALLOW_CONTROL
+from custom_components.novastar_vx.coordinator import HOLD_FAILED_READS
 from custom_components.novastar_vx.protocol import (
     ADDR_VIDEO_DISPLAY_MODE,
     ADDR_VIDEO_FTB_TIME,
+    ADDR_VIDEO_WINDOWS,
 )
 
 from .fake_device import FakeController
@@ -237,3 +239,36 @@ async def test_quick_refresh_stays_quiet_when_nothing_changed(
     await coord.async_fast_refresh()
     assert updates == [1]
     assert hass.states.get("number.novastar_vx1000_brightness").state == "50"
+
+
+async def test_a_read_without_answer_is_asked_again(
+    hass: HomeAssistant, fake_controller: FakeController
+) -> None:
+    """One lost reply must not empty the list of layers."""
+    entry = await _setup(hass, fake_controller, **{CONF_ALLOW_CONTROL: True})
+    fake_controller.refuse_reads[ADDR_VIDEO_WINDOWS] = 1
+    layers = await entry.runtime_data.client.read_layers()
+    assert len(layers) == 3
+    assert fake_controller.refuse_reads[ADDR_VIDEO_WINDOWS] == 0
+
+
+async def test_input_selection_survives_a_few_failed_reads(
+    hass: HomeAssistant, fake_controller: FakeController
+) -> None:
+    """The last known input stays for some updates, then shows as unknown if reads keep failing."""
+    entry = await _setup(hass, fake_controller, **{CONF_ALLOW_CONTROL: True})
+    coord = entry.runtime_data
+    layer_1 = "select.novastar_vx1000_layer_1_input"
+    assert hass.states.get(layer_1).state == "hdmi_1"
+
+    fake_controller.refuse_reads[ADDR_VIDEO_WINDOWS] = 1000  # the controller stops answering
+    for _ in range(HOLD_FAILED_READS):
+        await coord.async_fast_refresh()
+        assert hass.states.get(layer_1).state == "hdmi_1"
+    await coord.async_fast_refresh()
+    assert hass.states.get(layer_1).state == "unknown"
+
+    # When it answers again, the value is back at once.
+    fake_controller.refuse_reads.clear()
+    await coord.async_fast_refresh()
+    assert hass.states.get(layer_1).state == "hdmi_1"

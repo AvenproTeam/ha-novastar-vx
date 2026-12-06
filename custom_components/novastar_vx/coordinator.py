@@ -8,6 +8,7 @@ import time
 from collections.abc import Awaitable, Callable
 from dataclasses import replace
 from datetime import datetime, timedelta
+from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
@@ -27,6 +28,7 @@ from .protocol import ControllerStatus, ControlState, NovaClient, NovaError, Scr
 
 _LOGGER = logging.getLogger(__name__)
 
+HOLD_FAILED_READS = 3  # reads in a row that may give no value before it shows as unknown
 GEOMETRY_REFRESH = 600  # seconds; the layout only changes when someone edits it in NovaLCT
 
 type NovaConfigEntry = ConfigEntry[NovaCoordinator]
@@ -61,6 +63,7 @@ class NovaCoordinator(DataUpdateCoordinator[ControllerStatus]):
         self.cards_beyond_layout: dict[int, int] = {}  # output -> cards the layout misses
         self._beyond_before: dict[int, int] = {}  # what the previous check found
         self._last_control = 0.0  # when the last control command finished
+        self._missed: dict[str, int] = {}  # reads in a row that gave no value, by value
 
     @property
     def allow_control(self) -> bool:
@@ -86,6 +89,53 @@ class NovaCoordinator(DataUpdateCoordinator[ControllerStatus]):
         self._last_control = time.monotonic()
         self.data.control = replace(self.data.control or ControlState(), **changes)
         self.async_update_listeners()
+
+    def _hold(self, key: str, new: Any, old: Any) -> Any:
+        """Keep the last value for a few reads that give none.
+
+        A reply lost now and then must not turn the input selection into "unknown" until
+        the next read. After HOLD_FAILED_READS misses in a row the value is let go, so a
+        controller that really stopped answering shows it.
+        """
+        if new is None or new == []:
+            if old is not None and old != [] and self._missed.get(key, 0) < HOLD_FAILED_READS:
+                self._missed[key] = self._missed.get(key, 0) + 1
+                return old
+            return new
+        self._missed.pop(key, None)
+        return new
+
+    def _hold_control(
+        self, new: ControlState | None, old: ControlState | None
+    ) -> ControlState | None:
+        if new is None or old is None:
+            return new
+        return replace(
+            new,
+            display_mode=self._hold("display_mode", new.display_mode, old.display_mode),
+            brightness=self._hold("brightness", new.brightness, old.brightness),
+            ftb_time=self._hold("ftb_time", new.ftb_time, old.ftb_time),
+            inputs=self._hold("control_inputs", new.inputs, old.inputs),
+            layers=self._hold("layers", new.layers, old.layers),
+        )
+
+    def _hold_status(self, status: ControllerStatus) -> ControllerStatus:
+        """Apply the last-value rule to what a full update read."""
+        old = self.data
+        if old is None:
+            return status
+        return replace(
+            status,
+            input_signals=self._hold("input_signals", status.input_signals, old.input_signals),
+            output_resolution=self._hold(
+                "output_resolution", status.output_resolution, old.output_resolution
+            ),
+            monitor_resolution=self._hold(
+                "monitor_resolution", status.monitor_resolution, old.monitor_resolution
+            ),
+            illuminance=self._hold("illuminance", status.illuminance, old.illuminance),
+            control=self._hold_control(status.control, old.control),
+        )
 
     async def async_fast_refresh(self, _now: datetime | None = None) -> None:
         """Read only the quickly changing values: control state and resolutions.
@@ -121,8 +171,13 @@ class NovaCoordinator(DataUpdateCoordinator[ControllerStatus]):
                 return  # the regular poll reports an unreachable controller
             if self._last_control > started or self.data is None:
                 return  # a command finished while reading: these values may be stale
-            control = control if control is not None else self.data.control
             current = self.data
+            control = control if control is not None else current.control
+            inputs = self._hold("input_signals", inputs, current.input_signals)
+            output = self._hold("output_resolution", output, current.output_resolution)
+            monitor = self._hold("monitor_resolution", monitor, current.monitor_resolution)
+            illuminance = self._hold("illuminance", illuminance, current.illuminance)
+            control = self._hold_control(control, current.control)
             if (
                 current.input_signals == inputs
                 and current.output_resolution == output
@@ -238,7 +293,7 @@ class NovaCoordinator(DataUpdateCoordinator[ControllerStatus]):
                 or time.monotonic() - self._geometry_read > GEOMETRY_REFRESH
             ):
                 self._async_start_geometry_read()
-            return status
+            return self._hold_status(status)
         except NovaError as err:
             raise UpdateFailed(
                 translation_domain=DOMAIN,

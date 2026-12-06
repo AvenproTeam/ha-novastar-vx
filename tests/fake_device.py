@@ -49,6 +49,8 @@ class FakeController:
         # Cards (output, index) that ignore their next monitoring request, as a busy
         # controller sometimes does.
         self.ignore_once: set[tuple[int, int]] = set()
+        # Register address -> how many of its next reads the controller refuses.
+        self.refuse_reads: dict[int, int] = {}
         # Control registers (live picture, 1.0 s fade to black), as a real VX1000 shows them.
         self.control = {
             ADDR_VIDEO_DISPLAY_MODE: b"\x03",
@@ -80,6 +82,9 @@ class FakeController:
         self._writers: set[asyncio.StreamWriter] = set()
 
     def register(self, devtype: int, port: int, card: int, addr: int) -> bytes | None:
+        if self.refuse_reads.get(addr, 0) > 0:
+            self.refuse_reads[addr] -= 1
+            return None
         if devtype == 0 and addr == ADDR_SENDER_PORT_AREA:
             # Each output is a column of cards 100 px wide, side by side.
             return b"".join(

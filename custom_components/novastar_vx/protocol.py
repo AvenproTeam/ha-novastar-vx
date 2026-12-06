@@ -509,6 +509,19 @@ class NovaClient:
         size = struct.unpack("<H", frame[16:18])[0]
         return frame[18 : 18 + size]
 
+    async def read_twice(
+        self, devtype: int, port: int, card: int, addr: int, length: int
+    ) -> bytes | None:
+        """Read a register block, asking once more if the first try gets no answer.
+
+        For registers that must be there (control state): a reply lost now and then would
+        otherwise show the input selection as unknown until the next read.
+        """
+        data = await self.read(devtype, port, card, addr, length)
+        if data is None:
+            data = await self.read(devtype, port, card, addr, length)
+        return data
+
     async def write(
         self,
         devtype: int,
@@ -575,11 +588,11 @@ class NovaClient:
         """Read back the control registers. Registers that don't answer stay None."""
 
         async def byte(devtype: int, port: int, card: int, addr: int) -> int | None:
-            data = await self.read(devtype, port, card, addr, 1)
+            data = await self.read_twice(devtype, port, card, addr, 1)
             return data[0] if data else None
 
         state = ControlState(display_mode=await byte(DEV_SENDER, 0, 0, ADDR_VIDEO_DISPLAY_MODE))
-        ftb = await self.read(DEV_SENDER, 0, 0, ADDR_VIDEO_FTB_TIME, 2)
+        ftb = await self.read_twice(DEV_SENDER, 0, 0, ADDR_VIDEO_FTB_TIME, 2)
         if ftb is not None and len(ftb) == 2:
             state.ftb_time = struct.unpack("<H", ftb)[0]
         if layout:
@@ -592,7 +605,7 @@ class NovaClient:
 
     async def read_input_signals(self) -> list[InputSignal]:
         """Read the inputs of the controller, in table order. Empty if it has no such table."""
-        data = await self.read(DEV_SENDER, 0, 0, ADDR_VIDEO_INPUT_TABLE, 8 * INPUT_RECORD)
+        data = await self.read_twice(DEV_SENDER, 0, 0, ADDR_VIDEO_INPUT_TABLE, 8 * INPUT_RECORD)
         if not data:
             return []
         return [
@@ -618,11 +631,11 @@ class NovaClient:
 
     async def read_layers(self) -> list[Layer]:
         """Read the windows of the current picture."""
-        header = await self.read(DEV_SENDER, 0, 0, ADDR_VIDEO_WINDOWS, 1)
+        header = await self.read_twice(DEV_SENDER, 0, 0, ADDR_VIDEO_WINDOWS, 1)
         if not header:
             return []
         count = min(header[0], MAX_WINDOWS)
-        data = await self.read(
+        data = await self.read_twice(
             DEV_SENDER, 0, 0, ADDR_VIDEO_WINDOWS + WINDOW_HEADER, count * WINDOW_RECORD
         )
         if not data or len(data) < count * WINDOW_RECORD:

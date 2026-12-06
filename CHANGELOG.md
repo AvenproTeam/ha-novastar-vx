@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.6.1 – 2026-12-06
+
+- **Fixed:** the input of each layer (and the display mode, brightness, fade time, resolutions and light reading) no longer turns "unknown" for a few seconds when one reply from the controller is lost. On a real installation the layer inputs went unknown about once every two minutes during working hours, for 13 s each time, while the controller answered in 21 ms on average. A read of the control registers that gets no answer is now asked once more, and if it still fails the last known value is kept for up to 3 updates in a row; after that it shows as unknown, so a controller that really stopped answering is still visible.
+
 ## 1.6.0 – 2026-12-02
 
 Gentler on the controller. Reading NovaLCT's own code showed that it reads its monitoring data every 60 s and pauses between the reads of each card, while the integration sent about 155 requests in one burst every 30 s plus a quick refresh every 5 s. A controller that is also being calibrated in NovaLCT answers slowly under that.
