@@ -25,3 +25,11 @@ MAX_CONTROL_INTERVAL = 60
 DEFAULT_TEMP_LIMIT = 70
 DEFAULT_CARD_ENTITIES = True
 DEFAULT_ALLOW_CONTROL = False
+# Bit error detection reads and clears every card's error counter now and then. Off by
+# default: clearing a counter is a write to the receiving cards.
+CONF_BIT_ERRORS = "bit_errors"
+CONF_BIT_ERROR_INTERVAL = "bit_error_interval"  # minutes between two readings
+DEFAULT_BIT_ERRORS = False
+DEFAULT_BIT_ERROR_INTERVAL = 5
+MIN_BIT_ERROR_INTERVAL = 1
+MAX_BIT_ERROR_INTERVAL = 30

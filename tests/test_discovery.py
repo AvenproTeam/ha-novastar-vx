@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, patch
 
 from homeassistant.config_entries import SOURCE_INTEGRATION_DISCOVERY, SOURCE_USER
 from homeassistant.const import CONF_HOST, CONF_PORT
@@ -16,6 +16,7 @@ from custom_components.novastar_vx.discovery import DiscoveredController
 from custom_components.novastar_vx.protocol import (
     DISCOVERY_REPLY,
     DISCOVERY_REQUEST,
+    NovaError,
     decode_discovery_reply,
     discover_controllers,
 )
@@ -104,8 +105,13 @@ async def test_integration_discovery_flow(
     assert result["step_id"] == "discovery_confirm"
     assert result["description_placeholders"] == {"model": "VX1000", "host": "127.0.0.1"}
 
-    # The fake controller listens on a random port, so the default port can't be reached.
-    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    # Confirming scans the controller; here it can't be reached (whatever listens on port 5200
+    # of the computer running the tests must not matter).
+    with patch(
+        "custom_components.novastar_vx.config_flow.async_probe",
+        AsyncMock(side_effect=NovaError("unreachable")),
+    ):
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
     assert result["type"] is FlowResultType.FORM
     assert result["errors"] == {"base": "cannot_connect"}
 

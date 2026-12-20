@@ -23,6 +23,8 @@ const TEXTS = {
     over_temperature: "Over the temperature alarm",
     high_temperature: "Close to the temperature alarm",
     module_flag: "Module flag differs from most cards",
+    bit_errors: "Bit errors on its input cable since the last reading",
+    det_bit_errors: "Bit errors since the last reading: {n}",
     chip_ok: "{n} OK",
     chip_check: "{n} check",
     chip_fault: "{n} fault",
@@ -65,6 +67,8 @@ const TEXTS = {
     over_temperature: "Por encima de la alarma de temperatura",
     high_temperature: "Cerca de la alarma de temperatura",
     module_flag: "El indicador de módulo difiere del de la mayoría",
+    bit_errors: "Errores de bit en su cable de entrada desde la última lectura",
+    det_bit_errors: "Errores de bit desde la última lectura: {n}",
     chip_ok: "{n} OK",
     chip_check: "{n} a revisar",
     chip_fault: "{n} con fallo",
@@ -108,6 +112,8 @@ const TEXTS = {
     over_temperature: "Per sobre de l'alarma de temperatura",
     high_temperature: "Prop de l'alarma de temperatura",
     module_flag: "L'indicador de mòdul difereix del de la majoria",
+    bit_errors: "Errors de bit al cable d'entrada des de l'última lectura",
+    det_bit_errors: "Errors de bit des de l'última lectura: {n}",
     chip_ok: "{n} OK",
     chip_check: "{n} a revisar",
     chip_fault: "{n} amb fallada",
@@ -421,6 +427,7 @@ class NovaStarScreenCard extends HTMLElement {
       <div>${this._esc(this._t("det_chain", { output: card.output, index: card.index }))}</div>
       <div>${this._esc(this._position(card, layout))}</div>
       <div>${this._esc(this._t("det_values", { t, v }))}</div>
+      ${card.bit_errors != null ? `<div>${this._esc(this._t("det_bit_errors", { n: card.bit_errors }))}</div>` : ""}
       ${backup}
       ${reasons ? `<ul>${reasons}</ul>` : ""}
     </div>`;

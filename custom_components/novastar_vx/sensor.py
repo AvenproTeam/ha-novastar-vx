@@ -8,6 +8,7 @@ from homeassistant.components.sensor import SensorDeviceClass, SensorEntity, Sen
 from homeassistant.const import (
     LIGHT_LUX,
     EntityCategory,
+    Platform,
     UnitOfElectricPotential,
     UnitOfTemperature,
     UnitOfTime,
@@ -18,13 +19,15 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from .const import CONF_CARD_ENTITIES, DEFAULT_CARD_ENTITIES
 from .coordinator import NovaConfigEntry, NovaCoordinator
 from .entity import (
+    BIT_ERRORS_KEY,
     NovaEntity,
+    bit_errors_allowed,
     card_label,
     controller_device,
     is_unusual_module_flag,
     port_device,
 )
-from .protocol import CardStatus, input_label
+from .protocol import BIT_ERRORS_FULL, CardStatus, input_label
 
 ONLINE = "cards_online"
 MAX_TEMP = "max_temperature"
@@ -60,6 +63,12 @@ async def async_setup_entry(
         if data.illuminance is not None:
             entities.append(AmbientLight(coord))
     entities.extend(RequestStat(coord, kind) for kind in REQUEST_STATS)
+    if bit_errors_allowed(hass, entry, Platform.SENSOR):
+        entities.append(BitErrors(coord, None))
+        for port, count in coord.layout.items():
+            entities.append(BitErrors(coord, port))
+            if card_entities:
+                entities.extend(BitErrors(coord, port, index) for index in range(count))
     async_add_entities(entities)
 
 
@@ -166,6 +175,63 @@ class CardValue(NovaEntity, SensorEntity):
 
 
 REQUEST_STATS = ("requests_per_minute", "response_time", "refused_requests")
+
+
+class BitErrors(NovaEntity, SensorEntity):
+    """Bit errors since the previous reading: of one card, one output or the whole screen.
+
+    A card counts the corrupt packets that come in on its input cable, so the first card
+    with errors along an output points at the cable (or connector) just before it. A
+    count of 65535 means the counter was full: at least that many.
+    """
+
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_icon = "mdi:transit-connection-variant"
+
+    def __init__(self, coord: NovaCoordinator, port: int | None, index: int | None = None) -> None:
+        super().__init__(coord)
+        self.port, self.index = port, index
+        entry_id = coord.config_entry.entry_id
+        if index is not None:
+            self._attr_translation_key = "card_bit_errors"
+            self._attr_translation_placeholders = {"card": str(index + 1)}
+            self._attr_unique_id = f"{entry_id}_p{port}_c{index}_{BIT_ERRORS_KEY}"
+        else:
+            self._attr_translation_key = BIT_ERRORS_KEY
+            scope = "all" if port is None else f"port{port}"
+            self._attr_unique_id = f"{entry_id}_{scope}_{BIT_ERRORS_KEY}"
+        self._attr_device_info = (
+            controller_device(coord) if port is None else port_device(coord, port)
+        )
+
+    def _counts(self) -> dict[tuple[int, int], int]:
+        return {
+            key: n
+            for key, n in self.coordinator.bit_errors.items()
+            if n is not None
+            and (self.port is None or key[0] == self.port)
+            and (self.index is None or key[1] == self.index)
+        }
+
+    @property
+    def native_value(self) -> int | None:
+        counts = self._counts()
+        return sum(counts.values()) if counts else None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        coord = self.coordinator
+        counts = self._counts()
+        attrs: dict[str, Any] = {
+            "since": coord.bit_errors_since.isoformat() if coord.bit_errors_since else None,
+            "read_at": coord.bit_errors_read.isoformat() if coord.bit_errors_read else None,
+            "full": any(n >= BIT_ERRORS_FULL for n in counts.values()),
+        }
+        if self.index is None:
+            attrs["cards"] = {
+                card_label(port, index): n for (port, index), n in sorted(counts.items()) if n
+            }
+        return attrs
 
 
 class RequestStat(NovaEntity, SensorEntity):

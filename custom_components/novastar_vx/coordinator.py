@@ -15,12 +15,15 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
+from homeassistant.util import dt as dt_util
 
 from .const import (
     CONF_ALLOW_CONTROL,
+    CONF_BIT_ERRORS,
     CONF_LAYOUT,
     CONF_SCAN_INTERVAL,
     DEFAULT_ALLOW_CONTROL,
+    DEFAULT_BIT_ERRORS,
     DEFAULT_SCAN_INTERVAL,
     DOMAIN,
 )
@@ -64,11 +67,80 @@ class NovaCoordinator(DataUpdateCoordinator[ControllerStatus]):
         self._beyond_before: dict[int, int] = {}  # what the previous check found
         self._last_control = 0.0  # when the last control command finished
         self._missed: dict[str, int] = {}  # reads in a row that gave no value, by value
+        # Bit errors of each card since the previous reading (None: the card gave no count).
+        # Empty until the first reading after the counters were cleared at start.
+        self.bit_errors: dict[tuple[int, int], int | None] = {}
+        self.bit_errors_since: datetime | None = None  # start of the period they cover
+        self.bit_errors_read: datetime | None = None  # end of it
+        self._bit_errors_lock = asyncio.Lock()
 
     @property
     def allow_control(self) -> bool:
         """Whether the user turned on control (writing to the controller)."""
         return self.config_entry.options.get(CONF_ALLOW_CONTROL, DEFAULT_ALLOW_CONTROL)
+
+    @property
+    def bit_errors_enabled(self) -> bool:
+        """Whether the user turned on bit error detection."""
+        return self.config_entry.options.get(CONF_BIT_ERRORS, DEFAULT_BIT_ERRORS)
+
+    async def async_read_bit_errors(self, _now: datetime | None = None) -> None:
+        """Read and clear the bit error counter of every card that answers.
+
+        The first run only clears every counter: what they held before covers an unknown
+        time (often years, so most are full). Each later run gives the errors since the
+        previous one. Cards that did not answer the last poll are skipped, as a card
+        that does not answer takes half a second.
+        """
+        if (
+            not self.bit_errors_enabled
+            or self.paused
+            or self.data is None
+            or self._bit_errors_lock.locked()
+        ):
+            return
+        async with self._bit_errors_lock:
+            try:
+                if self.bit_errors_since is None:
+                    await self.client.clear_bit_errors()
+                    self.bit_errors_since = dt_util.utcnow()
+                    return
+                counts: dict[tuple[int, int], int | None] = {}
+                for (port, index), card in sorted(self.data.cards.items()):
+                    if self.paused:
+                        return  # NovaLCT gets the controller to itself
+                    counts[(port, index)] = (
+                        await self.client.read_bit_errors(
+                            self.client.answering_output(port, index), index
+                        )
+                        if card.online
+                        else None
+                    )
+            except NovaError as err:
+                _LOGGER.debug("Bit error reading stopped: %s", err)
+                return  # the next run covers this period too
+            now = dt_util.utcnow()
+            if self.bit_errors_read is not None:
+                self.bit_errors_since = self.bit_errors_read
+            self.bit_errors, self.bit_errors_read = counts, now
+            self.async_update_listeners()
+
+    async def async_clear_bit_errors(self) -> None:
+        """Clear the bit error counter of every card (also what NovaLCT shows)."""
+        if self.paused:
+            raise HomeAssistantError(translation_domain=DOMAIN, translation_key="paused")
+        try:
+            await self.client.clear_bit_errors()
+        except NovaError as err:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="control_failed",
+                translation_placeholders={"error": str(err)},
+            ) from err
+        now = dt_util.utcnow()
+        self.bit_errors = {key: 0 if n is not None else None for key, n in self.bit_errors.items()}
+        self.bit_errors_since = self.bit_errors_read = now
+        self.async_update_listeners()
 
     async def async_control(self, call: Callable[[], Awaitable[None]], **changes: int) -> None:
         """Send one control command and show its result at once.

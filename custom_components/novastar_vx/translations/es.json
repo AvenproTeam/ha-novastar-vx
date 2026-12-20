@@ -51,6 +51,8 @@
           "temperature_limit": "Alarma de temperatura de tarjeta (°C)",
           "card_entities": "Crear entidades para cada tarjeta",
           "allow_control": "Crear entidades de control",
+          "bit_errors": "Detección de errores de bit",
+          "bit_error_interval": "Intervalo de errores de bit",
           "rescan": "Volver a buscar en las salidas"
         },
         "data_description": {
@@ -60,6 +62,8 @@
           "temperature_limit": "Una tarjeta con esta temperatura o más se marca como problema. Se pone en amarillo 10 °C antes.",
           "card_entities": "Desactívalo en pantallas muy grandes para dejar solo las entidades de resumen por salida.",
           "allow_control": "Añade selector de modo de imagen, congelar, pasar a negro, brillo, duración del fundido a negro y la entrada de cada capa. Desactivado por defecto: mientras lo esté, nunca se escribe nada en el controlador. Probado en una VX1000 real.",
+          "bit_errors": "En cada intervalo lee cuántos paquetes corruptos ha recibido cada tarjeta por su cable de entrada y pone su contador a cero, como hace la detección de errores de bit de NovaLCT. La primera tarjeta con errores de una salida señala el cable o el conector justo anterior: útil para un enlace que parpadea sin llegar a pasar al backup. Desactivado por defecto porque poner los contadores a cero escribe en las tarjetas receptoras, y NovaLCT usa los mismos contadores (cada herramienta pone a cero lo que vería la otra).",
+          "bit_error_interval": "Minutos entre dos lecturas. Cada lectura cubre el tiempo desde la anterior.",
           "rescan": "Úsalo después de añadir, quitar o recablear cabinas. Las tarjetas encontradas pasan a ser la nueva distribución esperada."
         }
       }
@@ -131,6 +135,12 @@
       },
       "ambient_light": {
         "name": "Luz ambiente"
+      },
+      "bit_errors": {
+        "name": "Errores de bit"
+      },
+      "card_bit_errors": {
+        "name": "Errores de bit tarjeta {card}"
       }
     },
     "select": {
@@ -184,6 +194,11 @@
       "ftb_time": {
         "name": "Duración del fundido a negro"
       }
+    },
+    "button": {
+      "clear_bit_errors": {
+        "name": "Borrar errores de bit"
+      }
     }
   },
   "exceptions": {
@@ -195,6 +210,9 @@
     },
     "control_failed": {
       "message": "El controlador no aceptó el comando: {error}"
+    },
+    "paused": {
+      "message": "La monitorización está en pausa. Desactiva primero «Pausar la monitorización»."
     }
   },
   "issues": {

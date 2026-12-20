@@ -85,7 +85,7 @@ You get one device for the controller and one device per Ethernet output.
 
 | Where | What |
 | --- | --- |
-| **Configure** on the integration entry | Update interval (10–3600 s, default 60 s, what NovaLCT does). Quick refresh (2–60 s, default 15 s): how often the controls, resolutions and light sensor are read. Pause between requests (0–1000 ms, default 100 ms). Card temperature alarm (default 70 °C). Whether to create entities for every card. **Allow control**: creates the [control entities](#control) (off by default). **Scan the outputs again**: use after adding, removing or re-cabling cabinets (cards that answer beyond the expected layout are also added by themselves, see [What "running on backup" means](#what-running-on-backup-means)). |
+| **Configure** on the integration entry | Update interval (10–3600 s, default 60 s, what NovaLCT does). Quick refresh (2–60 s, default 15 s): how often the controls, resolutions and light sensor are read. Pause between requests (0–1000 ms, default 100 ms). Card temperature alarm (default 70 °C). Whether to create entities for every card. **Allow control**: creates the [control entities](#control) (off by default). **Bit error detection** and its interval (1–30 min, default 5): see [Bit errors](#bit-errors) (off by default). **Scan the outputs again**: use after adding, removing or re-cabling cabinets (cards that answer beyond the expected layout are also added by themselves, see [What "running on backup" means](#what-running-on-backup-means)). |
 | **Reconfigure** on the integration entry | Change the controller's address. The outputs are scanned again. |
 
 ## Entities
@@ -105,6 +105,8 @@ You get one device for the controller and one device per Ethernet output.
 | Connection | Binary sensor (diagnostic) | Whether the last poll reached the controller. |
 | Pause monitoring | Switch | While on, the integration sends **nothing** to the controller. Turn it on before working with NovaLCT (calibration, for example) so the controller only talks to NovaLCT. It is off again after a restart. It does not need control to be turned on. |
 | Ambient light | Sensor (lx) | The reading of the light sensor plugged into the controller (the VX1000 Pro has a port for it). Unknown while there is no reading. Read only. |
+| Bit errors | Sensor | Only with bit error detection on. Errors of all cards since the previous reading. Attributes `cards` (the cards with errors), `since`, `read_at` and `full`. |
+| Clear bit errors | Button (diagnostic) | Only with bit error detection on. Clears every card's counter, as NovaLCT's Clear button does. |
 | Requests per minute, Response time, Refused requests (last hour) | Sensors (diagnostic) | How much the integration asks the controller and how it answers, to compare with any problem on the screen. Refused includes cards that don't answer on their main output because of a cable break. |
 
 ### Output device (one per Ethernet output)
@@ -114,7 +116,9 @@ You get one device for the controller and one device per Ethernet output.
 | Running on backup | Binary sensor (problem) | Only for outputs that have a backup configured. |
 | Card problem | Binary sensor (problem) | Any cabinet on this output offline or too hot. |
 | Cards online, Highest card temperature, Lowest card voltage | Sensor | Like the controller ones, for this output only. |
+| Bit errors | Sensor | Only with bit error detection on. Like the controller one, for this output only. |
 | Card *N* temperature / voltage / problem | Sensor / binary sensor | One set per receiving card, numbered in chain order from the output. Can be turned off in the options. |
+| Card *N* bit errors | Sensor | Only with bit error detection on, and with the card entities. |
 
 Cabinets are named **P*output*-*card*** in attributes and on the map, for example `P2-014` is the 14th card in the chain on output 2.
 
@@ -217,6 +221,20 @@ Every poll, a card that doesn't answer on its main output is also asked on the b
 If more cards answer than the expected layout includes (for example because the outputs were scanned while a cable was broken, so the cards behind the break were missed), Home Assistant shows a notice under **Repairs** and, if they are still answering ten minutes later, adds them to the layout by itself. The layout only grows this way; a card that stops answering stays expected and is reported as offline.
 
 This was checked on a real VX1000 with three outputs running on backup. The controller's redundancy state register did not change in that situation, so the cards are what the detection relies on. If a card doesn't answer on either output, it is reported as offline.
+
+### Bit errors
+
+Each receiving card counts the corrupt packets that reach it on its input cable. A cable or connector that is wet, rusty or loose can let enough through that the output never falls back to its backup, while the picture flickers or goes black now and then. That doesn't show up as an offline card, but it does show up here.
+
+With **Bit error detection** on, every interval the integration reads each card's counter and clears it, the way NovaLCT's bit error detection does (register `0x0200014A`, cleared by writing `0x05` to `0x01000076`). Each reading is the number of errors since the previous one. The first card with errors along an output points at the cable or connector just before it; behind a break, on the backup output, the signal comes in from the other end. A card with errors is shown yellow on the screen map. A value of 65535 means the counter was full: at least that many.
+
+Some things to know:
+
+- When the integration starts, it clears every counter and shows nothing until the first interval has passed. The counters had often been filling up for years (NovaLCT showed 65535 on most cards of a real screen); that number says nothing about when the errors happened.
+- Clearing is a write to the receiving cards, which is why it is off by default. It doesn't change the picture.
+- NovaLCT uses the same counters and clears them when it reads them. While both read, each one sees only the errors since the other's last reading. Use **Pause monitoring** while working in NovaLCT.
+- A few errors right after powering the screen or plugging in a cable are normal.
+- Cards that didn't answer the last update are skipped.
 
 ### Module flag
 

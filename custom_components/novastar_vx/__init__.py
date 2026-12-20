@@ -20,15 +20,19 @@ from homeassistant.loader import async_get_integration
 
 from . import websocket
 from .const import (
+    CONF_BIT_ERROR_INTERVAL,
     CONF_CONTROL_INTERVAL,
     CONF_REQUEST_GAP,
     CONF_SCAN_INTERVAL,
+    DEFAULT_BIT_ERROR_INTERVAL,
     DEFAULT_CONTROL_INTERVAL,
     DEFAULT_PORT,
     DEFAULT_REQUEST_GAP,
     DEFAULT_SCAN_INTERVAL,
     DOMAIN,
+    MAX_BIT_ERROR_INTERVAL,
     MAX_CONTROL_INTERVAL,
+    MIN_BIT_ERROR_INTERVAL,
     MIN_CONTROL_INTERVAL,
     OLD_DEFAULT_CONTROL_INTERVAL,
     OLD_DEFAULT_SCAN_INTERVAL,
@@ -41,6 +45,7 @@ from .protocol import NovaClient
 # The control platforms are always forwarded; they add nothing unless control is allowed.
 PLATFORMS = [
     Platform.BINARY_SENSOR,
+    Platform.BUTTON,
     Platform.NUMBER,
     Platform.SELECT,
     Platform.SENSOR,
@@ -100,6 +105,18 @@ async def async_setup_entry(hass: HomeAssistant, entry: NovaConfigEntry) -> bool
     entry.async_on_unload(
         async_track_time_interval(hass, coordinator.async_fast_refresh, timedelta(seconds=interval))
     )
+    if coordinator.bit_errors_enabled:
+        minutes = entry.options.get(CONF_BIT_ERROR_INTERVAL, DEFAULT_BIT_ERROR_INTERVAL)
+        minutes = min(max(minutes, MIN_BIT_ERROR_INTERVAL), MAX_BIT_ERROR_INTERVAL)
+        entry.async_on_unload(
+            async_track_time_interval(
+                hass, coordinator.async_read_bit_errors, timedelta(minutes=minutes)
+            )
+        )
+        # Clear the counters now, so the first reading covers one interval.
+        entry.async_create_background_task(
+            hass, coordinator.async_read_bit_errors(), "novastar_vx clear bit errors"
+        )
     if hass.data.setdefault(_SCANNER, entry.entry_id) == entry.entry_id:
         # One entry looks for other controllers now and then; Home Assistant lists any
         # it finds under "Discovered" so they can be added with one click.

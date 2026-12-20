@@ -9,6 +9,8 @@ from custom_components.novastar_vx.protocol import (
     ADDR_CARD_BRIGHTNESS,
     ADDR_MODEL_ID,
     ADDR_SCANNER_ALL_MONITOR,
+    ADDR_SCANNER_BIT_ERRORS,
+    ADDR_SCANNER_BIT_ERRORS_CLEAR,
     ADDR_SCANNER_SIZE,
     ADDR_SENDER_BACKUP_TABLE,
     ADDR_SENDER_CARD_POSITION,
@@ -21,6 +23,7 @@ from custom_components.novastar_vx.protocol import (
     ADDR_VIDEO_MONITOR,
     ADDR_VIDEO_OUTPUT,
     ADDR_VIDEO_WINDOWS,
+    CARD_ALL,
     checksum,
 )
 
@@ -74,6 +77,8 @@ class FakeController:
         ):
             base = 16 + 48 * n
             self.windows[base : base + 5] = bytes([on, 0, idx, prio, sig])
+        # Bit errors each card counted since its counter was last cleared, by (main, card).
+        self.bit_errors: dict[tuple[int, int], int] = {}
         self.reject_writes = False
         # Every write received: (devtype, port, card, address, data, destination).
         self.writes: list[tuple[int, int, int, int, bytes, int]] = []
@@ -130,6 +135,8 @@ class FakeController:
             return self.monitor.get((main, card), MONITOR_OK)
         if addr == ADDR_CARD_BRIGHTNESS:
             return self.brightness
+        if addr == ADDR_SCANNER_BIT_ERRORS:
+            return b"\x05" + struct.pack("<H", min(self.bit_errors.get((main, card), 0), 0xFFFF))
         return None
 
     def write(self, devtype: int, port: int, card: int, addr: int, data: bytes, dst: int) -> bool:
@@ -144,6 +151,11 @@ class FakeController:
             self.control[addr] = data
         elif devtype == 1 and addr == ADDR_CARD_BRIGHTNESS:
             self.brightness = data
+        elif devtype == 1 and addr == ADDR_SCANNER_BIT_ERRORS_CLEAR and data == b"\x05":
+            if card == CARD_ALL:
+                self.bit_errors.clear()
+            else:
+                self.bit_errors.pop((port - 2 if port in (2, 3) else port, card), None)
         else:
             return False
         return True

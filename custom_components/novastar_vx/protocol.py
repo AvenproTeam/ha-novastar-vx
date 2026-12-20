@@ -89,6 +89,16 @@ DISCOVERY_REPLY = b"rpProMI:"
 # byte, times two.
 ADDR_SENDER_LUX = 0x0200_000F
 
+# Bit error counter of a receiving card: how many corrupt packets came in on its input
+# cable. NovaLCT's bit error detection reads it (3 bytes: a flag byte, then the count as
+# u16) and clears it right after with one byte 0x05; the count stops at 0xFFFF. Checked
+# by capturing NovaLCT talking to a VX1000 with A8S cards.
+ADDR_SCANNER_BIT_ERRORS = 0x0200_014A
+LEN_SCANNER_BIT_ERRORS = 3
+ADDR_SCANNER_BIT_ERRORS_CLEAR = 0x0100_0076
+BIT_ERRORS_CLEAR = b"\x05"
+BIT_ERRORS_FULL = 0xFFFF
+
 CARD_RETRIES_PER_POLL = 4  # second tries for unanswered cards, per poll
 MAX_PORTS = 16
 MAX_CARDS_PER_PORT = 256
@@ -344,6 +354,13 @@ def decode_illuminance(data: bytes) -> Illuminance | None:
     if data[1] >> 7 != 1:
         return Illuminance(valid=False)
     return Illuminance(valid=True, lux=(((data[1] & 0x7F) << 8) + data[0]) * 2)
+
+
+def decode_bit_errors(data: bytes | None) -> int | None:
+    """Decode the bit error register: the error count, or None without a full reply."""
+    if not data or len(data) < LEN_SCANNER_BIT_ERRORS:
+        return None
+    return struct.unpack("<H", data[1:3])[0]
 
 
 @dataclass(frozen=True)
@@ -723,6 +740,45 @@ class NovaClient:
                 retries[0] -= 1
         self._on_backup.discard(key)
         return CardStatus(port=port, index=index, online=False)
+
+    async def read_bit_errors(self, output: int, index: int, clear: bool = True) -> int | None:
+        """Read one card's bit error count, then clear it as NovaLCT does.
+
+        ``output`` is the output the card answers on (its backup output behind a broken
+        cable). Returns None when the card gives no count. The counter is cleared only after
+        a good read, so errors are never lost without being counted.
+        """
+        count = decode_bit_errors(
+            await self.read(
+                DEV_RECEIVER, output, index, ADDR_SCANNER_BIT_ERRORS, LEN_SCANNER_BIT_ERRORS
+            )
+        )
+        if count is not None and clear:
+            try:
+                await self.write(
+                    DEV_RECEIVER, output, index, ADDR_SCANNER_BIT_ERRORS_CLEAR, BIT_ERRORS_CLEAR
+                )
+            except NovaError:
+                if self._writer is None:
+                    raise  # the connection dropped, not just this card
+        return count
+
+    async def clear_bit_errors(self) -> None:
+        """Clear the bit error counter of every receiving card at once."""
+        await self.write(
+            DEV_RECEIVER,
+            PORT_ALL,
+            CARD_ALL,
+            ADDR_SCANNER_BIT_ERRORS_CLEAR,
+            BIT_ERRORS_CLEAR,
+            dst=DST_BROADCAST,
+        )
+
+    def answering_output(self, port: int, index: int) -> int:
+        """The output a card answered on in the last poll: its backup output behind a break."""
+        if (port, index) in self._on_backup and port in self._backup_of:
+            return self._backup_of[port]
+        return port
 
     async def read_cards_beyond_layout(self, layout: dict[int, int]) -> dict[int, int]:
         """Return {output: number of cards} that answer after the last expected card.

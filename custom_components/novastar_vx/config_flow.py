@@ -9,6 +9,9 @@ from homeassistant.config_entries import ConfigFlow, ConfigFlowResult, OptionsFl
 from homeassistant.const import CONF_HOST, CONF_PORT
 from homeassistant.core import callback
 from homeassistant.helpers.selector import (
+    NumberSelector,
+    NumberSelectorConfig,
+    NumberSelectorMode,
     SelectOptionDict,
     SelectSelector,
     SelectSelectorConfig,
@@ -17,6 +20,8 @@ from homeassistant.helpers.selector import (
 
 from .const import (
     CONF_ALLOW_CONTROL,
+    CONF_BIT_ERROR_INTERVAL,
+    CONF_BIT_ERRORS,
     CONF_CARD_ENTITIES,
     CONF_CONTROL_INTERVAL,
     CONF_LAYOUT,
@@ -25,6 +30,8 @@ from .const import (
     CONF_SCAN_INTERVAL,
     CONF_TEMP_LIMIT,
     DEFAULT_ALLOW_CONTROL,
+    DEFAULT_BIT_ERROR_INTERVAL,
+    DEFAULT_BIT_ERRORS,
     DEFAULT_CARD_ENTITIES,
     DEFAULT_CONTROL_INTERVAL,
     DEFAULT_PORT,
@@ -32,8 +39,10 @@ from .const import (
     DEFAULT_SCAN_INTERVAL,
     DEFAULT_TEMP_LIMIT,
     DOMAIN,
+    MAX_BIT_ERROR_INTERVAL,
     MAX_CONTROL_INTERVAL,
     MAX_REQUEST_GAP,
+    MIN_BIT_ERROR_INTERVAL,
     MIN_CONTROL_INTERVAL,
     MIN_REQUEST_GAP,
 )
@@ -238,6 +247,24 @@ class NovaOptionsFlow(OptionsFlow):
                     CONF_ALLOW_CONTROL,
                     default=opts.get(CONF_ALLOW_CONTROL, DEFAULT_ALLOW_CONTROL),
                 ): bool,
+                vol.Required(
+                    CONF_BIT_ERRORS, default=opts.get(CONF_BIT_ERRORS, DEFAULT_BIT_ERRORS)
+                ): bool,
+                vol.Required(
+                    CONF_BIT_ERROR_INTERVAL,
+                    default=opts.get(CONF_BIT_ERROR_INTERVAL, DEFAULT_BIT_ERROR_INTERVAL),
+                ): vol.All(
+                    NumberSelector(
+                        NumberSelectorConfig(
+                            min=MIN_BIT_ERROR_INTERVAL,
+                            max=MAX_BIT_ERROR_INTERVAL,
+                            step=1,
+                            mode=NumberSelectorMode.SLIDER,
+                            unit_of_measurement="min",
+                        )
+                    ),
+                    vol.Coerce(int),
+                ),
                 vol.Required(CONF_RESCAN, default=False): bool,
             }
         )

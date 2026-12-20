@@ -74,6 +74,8 @@ def card_warnings(coord: NovaCoordinator, card: CardStatus | None) -> list[str]:
         warnings.append("high_temperature")
     if is_unusual_module_flag(coord.data, card):
         warnings.append("module_flag")
+    if coord.bit_errors.get((card.port, card.index)):
+        warnings.append("bit_errors")
     return warnings
 
 
@@ -140,6 +142,20 @@ def control_allowed(hass: HomeAssistant, entry: NovaConfigEntry, platform: Platf
         if entity.domain == platform and (not allowed or entity.unique_id in retired):
             registry.async_remove(entity.entity_id)
     return allowed
+
+
+BIT_ERRORS_KEY = "bit_errors"  # unique ids of the bit error entities end with this
+
+
+def bit_errors_allowed(hass: HomeAssistant, entry: NovaConfigEntry, platform: Platform) -> bool:
+    """Whether bit error entities should be created; removes them when it is off."""
+    enabled = entry.runtime_data.bit_errors_enabled
+    if not enabled:
+        registry = er.async_get(hass)
+        for entity in er.async_entries_for_config_entry(registry, entry.entry_id):
+            if entity.domain == platform and entity.unique_id.endswith(BIT_ERRORS_KEY):
+                registry.async_remove(entity.entity_id)
+    return enabled
 
 
 class NovaEntity(CoordinatorEntity[NovaCoordinator]):

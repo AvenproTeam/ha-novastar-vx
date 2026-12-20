@@ -73,6 +73,7 @@ def build_map(coord: NovaCoordinator) -> dict[str, Any]:
                     "warnings": warnings,
                     "temperature": card.temperature if card else None,
                     "voltage": card.voltage if card else None,
+                    "bit_errors": coord.bit_errors.get((port, index)),
                     "rect": [rect.x, rect.y, rect.width, rect.height] if rect else None,
                 }
             )

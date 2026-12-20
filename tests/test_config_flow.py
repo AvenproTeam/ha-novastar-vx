@@ -1,12 +1,15 @@
 """Config flow tests."""
 
+import pytest
 from homeassistant.config_entries import SOURCE_RECONFIGURE, SOURCE_USER
 from homeassistant.const import CONF_HOST, CONF_PORT
 from homeassistant.core import HomeAssistant
-from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.data_entry_flow import FlowResultType, InvalidData
 
 from custom_components.novastar_vx.const import (
     CONF_ALLOW_CONTROL,
+    CONF_BIT_ERROR_INTERVAL,
+    CONF_BIT_ERRORS,
     CONF_CARD_ENTITIES,
     CONF_CONTROL_INTERVAL,
     CONF_LAYOUT,
@@ -84,6 +87,8 @@ async def test_options_and_rescan(hass: HomeAssistant, fake_controller: FakeCont
         CONF_TEMP_LIMIT: 55,
         CONF_CARD_ENTITIES: True,
         CONF_ALLOW_CONTROL: False,
+        CONF_BIT_ERRORS: False,
+        CONF_BIT_ERROR_INTERVAL: 5,
     }
     assert entry.data[CONF_LAYOUT] == {"0": 3, "1": 5}
     assert entry.runtime_data.update_interval.total_seconds() == 60
@@ -112,6 +117,49 @@ async def test_allow_control_option(hass: HomeAssistant, fake_controller: FakeCo
     await hass.async_block_till_done(wait_background_tasks=True)
     assert hass.states.get("select.novastar_vx1000_display_mode").state == "normal"
     assert fake_controller.writes == []
+
+
+async def test_bit_error_options(hass: HomeAssistant, fake_controller: FakeController) -> None:
+    entry = (await _add(hass, fake_controller.port))["result"]
+    await hass.async_block_till_done(wait_background_tasks=True)
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {
+            CONF_SCAN_INTERVAL: 60,
+            CONF_CONTROL_INTERVAL: 15,
+            CONF_REQUEST_GAP: 0,
+            CONF_TEMP_LIMIT: 70,
+            CONF_CARD_ENTITIES: True,
+            CONF_ALLOW_CONTROL: False,
+            CONF_BIT_ERRORS: True,
+            CONF_BIT_ERROR_INTERVAL: 12.0,  # the slider sends a float
+            CONF_RESCAN: False,
+        },
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert entry.options[CONF_BIT_ERRORS] is True
+    assert entry.options[CONF_BIT_ERROR_INTERVAL] == 12
+    assert isinstance(entry.options[CONF_BIT_ERROR_INTERVAL], int)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert hass.states.get("button.novastar_vx1000_clear_bit_errors") is not None
+
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    with pytest.raises(InvalidData):  # over the 30 minute maximum
+        await hass.config_entries.options.async_configure(
+            result["flow_id"],
+            {
+                CONF_SCAN_INTERVAL: 60,
+                CONF_CONTROL_INTERVAL: 15,
+                CONF_REQUEST_GAP: 0,
+                CONF_TEMP_LIMIT: 70,
+                CONF_CARD_ENTITIES: True,
+                CONF_ALLOW_CONTROL: False,
+                CONF_BIT_ERRORS: True,
+                CONF_BIT_ERROR_INTERVAL: 31,
+                CONF_RESCAN: False,
+            },
+        )
 
 
 async def test_reconfigure(hass: HomeAssistant, fake_controller: FakeController) -> None:

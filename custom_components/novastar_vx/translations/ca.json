@@ -51,6 +51,8 @@
           "temperature_limit": "Alarma de temperatura de targeta (°C)",
           "card_entities": "Crea entitats per a cada targeta",
           "allow_control": "Crea entitats de control",
+          "bit_errors": "Detecció d'errors de bit",
+          "bit_error_interval": "Interval d'errors de bit",
           "rescan": "Torna a buscar a les sortides"
         },
         "data_description": {
@@ -60,6 +62,8 @@
           "temperature_limit": "Una targeta amb aquesta temperatura o més es marca com a problema. Es posa en groc 10 °C abans.",
           "card_entities": "Desactiva-ho en pantalles molt grans per deixar només les entitats de resum per sortida.",
           "allow_control": "Afegeix selector de mode d'imatge, congelar, passar a negre, brillantor, durada del fosa a negre i l'entrada de cada capa. Desactivat per defecte: mentre ho estigui, mai s'escriu res al controlador. Provat en una VX1000 real.",
+          "bit_errors": "A cada interval llegeix quants paquets corruptes ha rebut cada targeta pel seu cable d'entrada i posa el seu comptador a zero, com fa la detecció d'errors de bit del NovaLCT. La primera targeta amb errors d'una sortida assenyala el cable o el connector just anterior: útil per a un enllaç que parpelleja sense arribar a passar al backup. Desactivat per defecte perquè posar els comptadors a zero escriu a les targetes receptores, i el NovaLCT fa servir els mateixos comptadors (cada eina posa a zero el que veuria l'altra).",
+          "bit_error_interval": "Minuts entre dues lectures. Cada lectura cobreix el temps des de l'anterior.",
           "rescan": "Fes-ho servir després d'afegir, treure o recablejar cabines. Les targetes trobades passen a ser la nova distribució esperada."
         }
       }
@@ -131,6 +135,12 @@
       },
       "ambient_light": {
         "name": "Llum ambient"
+      },
+      "bit_errors": {
+        "name": "Errors de bit"
+      },
+      "card_bit_errors": {
+        "name": "Errors de bit targeta {card}"
       }
     },
     "select": {
@@ -184,6 +194,11 @@
       "ftb_time": {
         "name": "Durada del fosa a negre"
       }
+    },
+    "button": {
+      "clear_bit_errors": {
+        "name": "Esborrar errors de bit"
+      }
     }
   },
   "exceptions": {
@@ -195,6 +210,9 @@
     },
     "control_failed": {
       "message": "El controlador no ha acceptat l'ordre: {error}"
+    },
+    "paused": {
+      "message": "La monitorització està en pausa. Desactiva primer «Pausa la monitorització»."
     }
   },
   "issues": {

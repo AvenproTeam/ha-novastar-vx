@@ -70,15 +70,25 @@ Device type 0 is the sending card, 1 a receiving card. The code is 0 to read and
 | `0x02000017` | card | Width, height (u16) of the area the card drives |
 | `0x02300000` | sender | Backup table: main → backup output pairs |
 | `0x02000098` | sender | Redundancy state, one byte per output (bit 7 = valid, low bits 0 = OK) |
+| `0x0200014A` | card | Bit errors on the card's input since the last clear: flag byte, then the count (u16, stops at `0xFFFF`) |
+| `0x01000076` | card (write) | Write `0x05` to clear the bit error counter; NovaLCT sends it to each card after reading it, and once to every card (broadcast) when its detection starts |
 
 The addresses come from [sarakusha/novastar](https://github.com/sarakusha/novastar), which reverse-engineered NovaLCT's address map.
 
-## Capturing what V-Can sends
+## Capturing what V-Can or NovaLCT send
 
-To add a command, the most reliable source is V-Can itself. If the controller is on another network (a VPN, say), V-Can can't find it, so run the proxy on the computer that runs V-Can:
+To add a command, or to see how heavy a tool is on the controller, the most reliable source is the tool itself. V-Can and NovaLCT find controllers with a UDP broadcast, so if the controller is on another network (a VPN, say) they can't see it. `tools/vcan_proxy.py` makes it visible and logs everything. Run it on a computer that reaches the controller and that the computer running the tool reaches (it can be the same one):
 
 ```bash
 python3 tools/vcan_proxy.py <controller IP>
 ```
 
-V-Can then shows the controller as if it were local, and every request and reply is written to `vcan_proxy.log`. Do one thing at a time in V-Can, wait a few seconds, and note what you did. Remember that V-Can really changes the controller, so use a safe moment. Attach the relevant lines of the log to an issue.
+V-Can or NovaLCT then find a controller at the address of the computer running the proxy. If not, add it by that IP in the tool. Allow incoming connections if the system asks.
+
+- `vcan_proxy.log` has one readable line per request and reply, labelled with the connection (`c1`, `c2`…), and every 30 s the requests per second and the answer times of each connection.
+- `vcan_proxy.jsonl` has one JSON object per frame, for analysis.
+- `--block-writes` only observes: every write request is answered with a refusal instead of reaching the controller (the connection handshake to `01000000` still goes through; `--allow-write ADDR` lets others through). Some tools may complain about the refused writes; run without it if so.
+- `--ignore-local` refuses connections from the computer the proxy runs on. V-Can's own server runs in the background on its computer and polls any controller it finds, which would add traffic to what you are measuring.
+- Do one thing at a time, wait a few seconds, and note the time of each action.
+
+V-Can and NovaLCT really change the controller, so use a safe moment. **Don't calibrate through the proxy**: if the proxy or the link drops halfway, the cards could be left half written. Attach the relevant log lines to an issue.

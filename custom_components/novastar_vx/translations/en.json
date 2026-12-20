@@ -51,6 +51,8 @@
           "temperature_limit": "Card temperature alarm (°C)",
           "card_entities": "Create entities for every card",
           "allow_control": "Create control entities",
+          "bit_errors": "Bit error detection",
+          "bit_error_interval": "Bit error interval",
           "rescan": "Scan the outputs again"
         },
         "data_description": {
@@ -60,6 +62,8 @@
           "temperature_limit": "A card at or above this temperature is reported as a problem. It turns yellow 10 °C earlier.",
           "card_entities": "Turn off on very large screens to keep only the summary entities per output.",
           "allow_control": "Adds a display mode selector, freeze, black out, brightness, the fade-to-black time and the input of each layer. Off by default: while it is off, nothing is ever written to the controller. Tested on a real VX1000.",
+          "bit_errors": "Every interval, reads how many corrupt packets each card received on its input cable and clears its counter, as NovaLCT's bit error detection does. The first card with errors along an output points at the cable or connector just before it: useful for a link that flickers without failing over to the backup. Off by default because clearing the counters writes to the receiving cards, and NovaLCT shares the same counters (each tool clears what the other would show).",
+          "bit_error_interval": "Minutes between two readings. Each reading covers the time since the previous one.",
           "rescan": "Use after you add, remove or re-cable cabinets. The cards found become the new expected layout."
         }
       }
@@ -131,6 +135,12 @@
       },
       "ambient_light": {
         "name": "Ambient light"
+      },
+      "bit_errors": {
+        "name": "Bit errors"
+      },
+      "card_bit_errors": {
+        "name": "Card {card} bit errors"
       }
     },
     "select": {
@@ -184,6 +194,11 @@
       "ftb_time": {
         "name": "Fade to black time"
       }
+    },
+    "button": {
+      "clear_bit_errors": {
+        "name": "Clear bit errors"
+      }
     }
   },
   "exceptions": {
@@ -195,6 +210,9 @@
     },
     "control_failed": {
       "message": "The controller did not accept the command: {error}"
+    },
+    "paused": {
+      "message": "Monitoring is paused. Turn off \"Pause monitoring\" first."
     }
   },
   "issues": {
