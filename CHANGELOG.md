@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.7.0 – 2026-12-20
 
 - **New:** **bit error detection** (option, off by default). Every 1–30 minutes (slider, default 5) the integration reads how many corrupt packets each receiving card got on its input cable and clears the counter, as NovaLCT's bit error detection does. It adds a **Bit errors** sensor for the screen, each output and each card, and a **Clear bit errors** button; a card with errors shows yellow on the screen map. Meant for a link that flickers without failing over to the backup. The register and the way NovaLCT clears it were checked by capturing NovaLCT talking to a VX1000 with A8S cards.
 - **Changed (developer tool):** `tools/vcan_proxy.py` now also serves NovaLCT. It names each client connection, measures how many requests it sends and how long the controller takes to answer, reports the rates every 30 s, writes a JSON lines file for analysis, and has an observe-only mode (`--block-writes`) that refuses writes instead of sending them on. It has tests.
