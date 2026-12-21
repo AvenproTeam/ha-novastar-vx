@@ -444,7 +444,13 @@ class NovaStarScreenCard extends HTMLElement {
     const msg = { type: "novastar_vx/incidents", hours: this._hours };
     if (this._config && this._config.entry_id) msg.entry_id = this._config.entry_id;
     try {
-      this._history = await this._hass.callWS(msg);
+      const result = await this._hass.callWS(msg);
+      // Incidents come as rows (see "fields"), to keep a long period a small message.
+      const fields = result.fields || [];
+      const incidents = result.rows
+        ? result.rows.map((row) => Object.fromEntries(fields.map((f, n) => [f, row[n]])))
+        : result.incidents || [];
+      this._history = { ...result, incidents };
       this._historyError = null;
     } catch (err) {
       this._historyError = (err && err.message) || this._t("load_error");

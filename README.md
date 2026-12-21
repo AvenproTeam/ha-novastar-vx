@@ -162,7 +162,9 @@ The live map only shows the last poll: a cabinet that lost power for a minute, o
 - Below the map, **Latest incidents** lists them newest first. Incidents of the same kind that started and ended together, such as a power cut that took out a row, are one line ("29 cabinets · Not answering · 1 min 40 s"); tap it to outline those cabinets on the map.
 - Tap a cabinet to see each of its incidents: when it started and how long it lasted, and the number of bit errors.
 - The filter picks one kind: not answering, bit errors, temperature or backup. **All incidents** leaves out backup, since an output can run on backup for days.
-- The integration keeps the history itself (in Home Assistant's storage, 30 days, survives restarts), so it works with per-card entities turned off. It starts when you install this version: older problems aren't in it. While the controller doesn't answer, nothing is recorded for its cabinets. Admins can clear it with **Clear history**.
+- The integration keeps the history itself, in Home Assistant's storage (`.storage/novastar_vx.incidents.<entry id>`), for 30 days, across restarts, and it works with per-card entities turned off. It is small: about 200 bytes per incident in memory and 60 in the file, at most 5000 incidents (about 1 MB and 300 KB); the file is written only when something changes.
+- The first time it runs it fills itself in from the recorder, so problems from before you installed it show up too, as far back as the recorder keeps them (10 days by default). It reads the screen-wide *Screen problem*, *Bit errors* and *Running on backup* entities, so those need to be recorded.
+- While the controller doesn't answer, nothing is recorded for its cabinets. Admins can clear the history with **Clear history**.
 
 The texts of the card follow the language of Home Assistant (English, Spanish and Catalan).
 

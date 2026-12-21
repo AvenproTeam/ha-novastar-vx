@@ -109,6 +109,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: NovaConfigEntry) -> bool
 
     _record_incidents()
     entry.async_on_unload(coordinator.async_add_listener(_record_incidents))
+    # Once: fill the history in from the recorder, for what happened before it existed.
+    entry.async_create_background_task(
+        hass,
+        coordinator.incidents.async_import_history(coordinator),
+        f"{DOMAIN} import incident history",
+    )
     interval = entry.options.get(CONF_CONTROL_INTERVAL, DEFAULT_CONTROL_INTERVAL)
     interval = min(max(interval, MIN_CONTROL_INTERVAL), MAX_CONTROL_INTERVAL)
     entry.async_on_unload(

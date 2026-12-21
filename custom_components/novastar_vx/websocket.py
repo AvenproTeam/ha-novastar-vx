@@ -13,6 +13,7 @@ from homeassistant.util import dt as dt_util
 from .const import DOMAIN
 from .coordinator import NovaCoordinator
 from .entity import backup_runs, card_label, card_problems, card_warnings, is_on_backup
+from .incidents import FIELDS
 from .protocol import model_name
 
 
@@ -157,7 +158,9 @@ def ws_incidents(
             "now": now,
             "since": since,
             "recording_since": log.recording_since,
-            "incidents": log.between(since, now),
+            # Rows rather than objects: a month of a bad wall stays a small message.
+            "fields": FIELDS,
+            "rows": log.between(since, now),
         },
     )
 
