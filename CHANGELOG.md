@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.8.0 – 2026-12-21
+
+- **New:** **incident history** on the screen map. The integration now records every period in which a cabinet was offline, had bit errors, ran hot, had an unusual module flag or ran on backup, with its start and end, and keeps it for 30 days in Home Assistant's storage. The card has a **Live / History** switch: the history view colours each cabinet that had incidents in the last hour, 6 h, 24 h, 7 or 30 days, with a count badge, lists the latest incidents (those that happened together, such as a power cut, on one line), and shows each incident of a tapped cabinet with its time and duration. A filter picks one kind of incident. New card options `mode` and `history_hours`. New websocket commands `novastar_vx/incidents` and `novastar_vx/clear_incidents` (admin).
+
 ## 1.7.0 – 2026-12-20
 
 - **New:** **bit error detection** (option, off by default). Every 1–30 minutes (slider, default 5) the integration reads how many corrupt packets each receiving card got on its input cable and clears the counter, as NovaLCT's bit error detection does. It adds a **Bit errors** sensor for the screen, each output and each card, and a **Clear bit errors** button; a card with errors shows yellow on the screen map. Meant for a link that flickers without failing over to the backup. The register and the way NovaLCT clears it were checked by capturing NovaLCT talking to a VX1000 with A8S cards.
