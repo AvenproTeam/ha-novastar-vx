@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.8.1 – 2026-12-21
+
+- **New:** the incident history **fills itself in from the recorder** the first time it runs, so problems from before 1.8.0 show up too, as far back as the recorder keeps them (10 days by default, up to the 30 the history keeps). It reads only five screen-wide entities, whose attributes name the cabinets (*Screen problem*, *Bit errors* and each output's *Running on backup*): a few thousand rows for a month, and it works with per-card entities turned off. It runs once; clearing the history doesn't bring it back.
+- **Changed:** the history file is written only when something changes (and, while an incident lasts, its "last seen" time every 15 minutes) instead of every minute, which spares the SD card or eMMC of small Home Assistant hosts.
+- **Changed:** smaller history: times in whole seconds, rows instead of objects in the file and in the message to the card (about 60 bytes per incident), and cabinet names shared in memory. 5000 incidents, the most it keeps, take about 1 MB of memory and a 300 KB file; a month like the one that led to this feature, about 0.4 MB and 110 KB. The 1.8.0 file is read and converted.
+
 ## 1.8.0 – 2026-12-21
 
 - **New:** **incident history** on the screen map. The integration now records every period in which a cabinet was offline, had bit errors, ran hot, had an unusual module flag or ran on backup, with its start and end, and keeps it for 30 days in Home Assistant's storage. The card has a **Live / History** switch: the history view colours each cabinet that had incidents in the last hour, 6 h, 24 h, 7 or 30 days, with a count badge, lists the latest incidents (those that happened together, such as a power cut, on one line), and shows each incident of a tapped cabinet with its time and duration. A filter picks one kind of incident. New card options `mode` and `history_hours`. New websocket commands `novastar_vx/incidents` and `novastar_vx/clear_incidents` (admin).
