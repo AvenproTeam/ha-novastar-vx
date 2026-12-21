@@ -40,6 +40,7 @@ from .const import (
 from .coordinator import NovaConfigEntry, NovaCoordinator
 from .discovery import async_scan
 from .entity import controller_device
+from .incidents import IncidentLog
 from .protocol import NovaClient
 
 # The control platforms are always forwarded; they add nothing unless control is allowed.
@@ -88,6 +89,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: NovaConfigEntry) -> bool
     gap = entry.options.get(CONF_REQUEST_GAP, DEFAULT_REQUEST_GAP) / 1000
     client = NovaClient(entry.data[CONF_HOST], entry.data[CONF_PORT], min_gap=gap)
     coordinator = NovaCoordinator(hass, entry, client)
+    await coordinator.incidents.async_load()
     try:
         await coordinator.async_config_entry_first_refresh()
     except Exception:
@@ -100,6 +102,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: NovaConfigEntry) -> bool
     coordinator.controller_device_id = device.id
     entry.runtime_data = coordinator
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+
+    @callback
+    def _record_incidents() -> None:
+        coordinator.incidents.async_check(coordinator)
+
+    _record_incidents()
+    entry.async_on_unload(coordinator.async_add_listener(_record_incidents))
     interval = entry.options.get(CONF_CONTROL_INTERVAL, DEFAULT_CONTROL_INTERVAL)
     interval = min(max(interval, MIN_CONTROL_INTERVAL), MAX_CONTROL_INTERVAL)
     entry.async_on_unload(
@@ -154,5 +163,11 @@ async def _async_reload(hass: HomeAssistant, entry: NovaConfigEntry) -> None:
 async def async_unload_entry(hass: HomeAssistant, entry: NovaConfigEntry) -> bool:
     """Unload a config entry."""
     if unloaded := await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
+        await entry.runtime_data.incidents.async_save()
         await entry.runtime_data.client.close()
     return unloaded
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: NovaConfigEntry) -> None:
+    """Delete the incident history of a removed controller."""
+    await IncidentLog(hass, entry.entry_id).async_remove()

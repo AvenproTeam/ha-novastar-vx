@@ -29,6 +29,7 @@ Made and maintained by [Avenpro](https://github.com/AvenproTeam) and shared with
 - **Instant fault detection.** A cabinet that stops answering (no power, broken data cable, failed card) or overheats raises a problem right away. The attributes name the exact cabinet.
 - **Backup awareness.** If your outputs have backups (redundancy), a sensor tells you when an output has switched to its backup path.
 - **Live screen map card.** Every cabinet is drawn where it really is on the screen and updates on each poll. Tap one to see its column, row, temperature and voltage. A **back view** mirrors the map for work from behind the screen.
+- **Incident history on the map.** A **History** view colours every cabinet that had trouble over the last hour, day, week or month (offline, bit errors, temperature, backup), with how many times, and lists when it happened and for how long. A cabinet that dropped for a minute or had bit errors in one reading doesn't go unnoticed once it looks fine again.
 - **Scales to large walls.** Per-card entities can be turned off to keep only the summaries, while the map still shows every cabinet.
 - **Translated** into English, Spanish and Catalan.
 - **Diagnostics download** for easy troubleshooting.
@@ -138,6 +139,8 @@ Or pick **NovaStar screen map** in the card picker; it has a visual editor. In a
 | `title` | controller name | Card title. |
 | `view` | `front` | `back` mirrors the map left-to-right, as seen from behind the screen. You can also switch with the button on the card. |
 | `hide_labels` | `false` | Hide cabinet names and temperatures on the map (useful on small screens). |
+| `mode` | `live` | `history` opens the card on the incident history. You can also switch with the **Live / History** buttons. |
+| `history_hours` | `24` | Period the history view opens on: `1`, `6`, `24`, `168` (7 days) or `720` (30 days). |
 
 **Colours**
 
@@ -151,6 +154,15 @@ Or pick **NovaStar screen map** in the card picker; it has a visual editor. In a
 | **B** badge on a cabinet | Where the backup signal enters, at the end of the chain. |
 
 Tap a cabinet that runs on backup and the details say which backup output feeds it and which two cabinets the cable to check lies between. If a whole output runs on backup, the main cable of that output is the one to check.
+
+**History view**
+
+The live map only shows the last poll: a cabinet that lost power for a minute, or had bit errors in one reading, is green again at the next one. The **History** button shows instead every cabinet that had an incident in the chosen period (last hour, 6 h, 24 h, 7 or 30 days), coloured by the worst one (red: offline or over the temperature alarm; yellow: bit errors, high temperature, module flag; purple: on backup) with a badge counting them. Cabinets without incidents are dimmed.
+
+- Below the map, **Latest incidents** lists them newest first. Incidents of the same kind that started and ended together, such as a power cut that took out a row, are one line ("29 cabinets · Not answering · 1 min 40 s"); tap it to outline those cabinets on the map.
+- Tap a cabinet to see each of its incidents: when it started and how long it lasted, and the number of bit errors.
+- The filter picks one kind: not answering, bit errors, temperature or backup. **All incidents** leaves out backup, since an output can run on backup for days.
+- The integration keeps the history itself (in Home Assistant's storage, 30 days, survives restarts), so it works with per-card entities turned off. It starts when you install this version: older problems aren't in it. While the controller doesn't answer, nothing is recorded for its cabinets. Admins can clear it with **Clear history**.
 
 The texts of the card follow the language of Home Assistant (English, Spanish and Catalan).
 

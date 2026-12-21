@@ -8,6 +8,7 @@ import voluptuous as vol
 from homeassistant.components import websocket_api
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN
 from .coordinator import NovaCoordinator
@@ -20,6 +21,8 @@ def async_register(hass: HomeAssistant) -> None:
     """Register the websocket commands."""
     websocket_api.async_register_command(hass, ws_list_screens)
     websocket_api.async_register_command(hass, ws_subscribe_map)
+    websocket_api.async_register_command(hass, ws_incidents)
+    websocket_api.async_register_command(hass, ws_clear_incidents)
 
 
 def _loaded(hass: HomeAssistant) -> dict[str, NovaCoordinator]:
@@ -117,3 +120,58 @@ def ws_subscribe_map(
     connection.subscriptions[msg["id"]] = coord.async_add_listener(_send)
     connection.send_result(msg["id"])
     _send()
+
+
+def _coordinator(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> NovaCoordinator | None:
+    screens = _loaded(hass)
+    entry_id = msg.get("entry_id") or next(iter(screens), None)
+    coord = screens.get(entry_id) if entry_id else None
+    if coord is None:
+        connection.send_error(msg["id"], "not_found", "No NovaStar controller is loaded")
+    return coord
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/incidents",
+        vol.Optional("entry_id"): str,
+        # How far back to look, in hours (at most the 30 days that are kept).
+        vol.Optional("hours", default=24): vol.All(vol.Coerce(float), vol.Range(min=0.1, max=720)),
+    }
+)
+@callback
+def ws_incidents(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Every incident of each cabinet over the last hours, for the history view of the map."""
+    if (coord := _coordinator(hass, connection, msg)) is None:
+        return
+    now = dt_util.utcnow().timestamp()
+    since = now - msg["hours"] * 3600
+    log = coord.incidents
+    connection.send_result(
+        msg["id"],
+        {
+            "now": now,
+            "since": since,
+            "recording_since": log.recording_since,
+            "incidents": log.between(since, now),
+        },
+    )
+
+
+@websocket_api.websocket_command(
+    {vol.Required("type"): f"{DOMAIN}/clear_incidents", vol.Optional("entry_id"): str}
+)
+@websocket_api.require_admin
+@callback
+def ws_clear_incidents(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Forget the incident history of a controller."""
+    if (coord := _coordinator(hass, connection, msg)) is None:
+        return
+    coord.incidents.async_clear()
+    connection.send_result(msg["id"])

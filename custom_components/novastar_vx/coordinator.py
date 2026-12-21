@@ -27,6 +27,7 @@ from .const import (
     DEFAULT_SCAN_INTERVAL,
     DOMAIN,
 )
+from .incidents import IncidentLog
 from .protocol import ControllerStatus, ControlState, NovaClient, NovaError, ScreenGeometry
 
 _LOGGER = logging.getLogger(__name__)
@@ -73,6 +74,8 @@ class NovaCoordinator(DataUpdateCoordinator[ControllerStatus]):
         self.bit_errors_since: datetime | None = None  # start of the period they cover
         self.bit_errors_read: datetime | None = None  # end of it
         self._bit_errors_lock = asyncio.Lock()
+        # Every period in which a cabinet had trouble, for the history view of the map.
+        self.incidents = IncidentLog(hass, entry.entry_id)
 
     @property
     def allow_control(self) -> bool:
